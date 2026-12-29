@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>Missões</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="image.png">
+<link rel="icon" href="image.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="hud">
+  <div class="hud-linha">
+    <div class="hud-nome">MISSÕES</div>
+    <div class="hud-stats">
+      <span id="hud-dinheiro" class="hud-dinheiro">$0</span>
+      <span id="hud-nivel">Nv 1</span>
+      <span id="hud-estrelas" title="Procurado"></span>
+      <span id="hud-relogio">--:--</span>
+    </div>
+  </div>
+  <div class="hud-xp"><div id="hud-xp-barra"></div></div>
+  <div id="hud-status" class="hud-status"></div>
+</header>
+
+<main>
+  <section id="aba-missoes" class="aba ativa">
+    <div class="linha-acoes">
+      <button id="btn-nova" class="btn-primario">+ Nova missão</button>
+      <button id="btn-sync" class="btn-discreto" title="Sincronizar agenda">↻ Agenda</button>
+    </div>
+    <div id="lista-missoes"></div>
+  </section>
+
+  <section id="aba-mapa" class="aba">
+    <div id="mapa"></div>
+    <div id="mapa-legenda">Marcadores = missões com local · toque num marcador pra ver e ir</div>
+  </section>
+
+  <section id="aba-config" class="aba">
+    <button id="btn-atualizar" class="btn-primario grande">🔄 Atualizar o app</button>
+    <div id="versao" class="versao">Versão v1</div>
+    <div class="card">
+      <h2>Conexão com a agenda</h2>
+      <p id="config-resumo" class="muted">URL não configurada</p>
+      <button id="btn-configurar" class="btn-discreto">Configurar</button>
+      <p class="muted pequeno">O script lê seu Google Calendar e guarda o estado do app numa planilha sua. A senha nunca vai pro GitHub nem pra nuvem.</p>
+    </div>
+    <div class="card">
+      <h2>Backup</h2>
+      <button id="btn-exportar" class="btn-discreto">Exportar dados (JSON)</button>
+      <label class="btn-discreto arquivo">Importar dados<input id="input-importar" type="file" accept=".json,application/json" hidden></label>
+    </div>
+  </section>
+</main>
+
+<nav id="rodape">
+  <button data-aba="missoes" class="ativo">🎯<span>Missões</span></button>
+  <button data-aba="mapa">🗺️<span>Mapa</span></button>
+  <button data-aba="config">⚙️<span>Config</span></button>
+</nav>
+
+<div id="modal-missao" class="modal-fundo" hidden>
+  <div class="modal">
+    <button class="modal-x" data-fechar>✕</button>
+    <h2 id="modal-missao-titulo">Nova missão</h2>
+    <label>Título<input id="f-titulo" type="text" placeholder="Ex.: Ir ao mercado"></label>
+    <div class="grade2">
+      <label>Dia<input id="f-dia" type="date"></label>
+      <label>Hora<input id="f-hora" type="time"></label>
+    </div>
+    <label>Local<input id="f-local" type="text" placeholder="Ex.: ICA Södertälje"></label>
+    <div class="grade3">
+      <label>Recompensa $<input id="f-dinheiro" type="number" inputmode="numeric" min="0" value="100"></label>
+      <label>XP<input id="f-xp" type="number" inputmode="numeric" min="0" value="50"></label>
+      <label>Dificuldade
+        <select id="f-dificuldade">
+          <option value="facil">Fácil</option>
+          <option value="normal" selected>Normal</option>
+          <option value="dificil">Difícil</option>
+          <option value="epica">Épica</option>
+        </select>
+      </label>
+    </div>
+    <div class="modal-acoes">
+      <button id="btn-apagar-missao" class="btn-perigo" hidden>Apagar</button>
+      <button class="btn-discreto" data-fechar>Cancelar</button>
+      <button id="btn-salvar-missao" class="btn-primario">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-conexao" class="modal-fundo" hidden>
+  <div class="modal">
+    <button class="modal-x" data-fechar>✕</button>
+    <h2>Conexão com a agenda</h2>
+    <label>URL do script<input id="f-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+    <label>Senha do script<input id="f-senha" type="password" autocomplete="off"></label>
+    <p id="conexao-status" class="muted"></p>
+    <div class="modal-acoes">
+      <button class="btn-discreto" data-fechar>Fechar</button>
+      <button id="btn-salvar-conexao" class="btn-primario">Salvar e sincronizar</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay-concluida" hidden>
+  <div class="concluida-caixa">
+    <div class="concluida-titulo">MISSÃO<br>CONCLUÍDA</div>
+    <div id="concluida-nome"></div>
+    <div id="concluida-recompensa"></div>
+    <button id="btn-concluida-ok" class="btn-primario grande">Continuar</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

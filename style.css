@@ -1,0 +1,68 @@
+*{box-sizing:border-box}
+:root{--fundo:#0b0e13;--card:#161b24;--borda:#2a3242;--texto:#eef2f7;--muted:#93a1b5;--verde:#7ac74f;--roxo:#a259ff;--amarelo:#ffc93c;--vermelho:#ff5252}
+html,body{margin:0;background:var(--fundo);color:var(--texto);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+#hud{position:sticky;top:0;z-index:500;background:rgba(11,14,19,.92);backdrop-filter:blur(8px);padding:calc(10px + env(safe-area-inset-top)) 16px 8px;border-bottom:1px solid var(--borda)}
+.hud-linha{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.hud-nome{font-weight:900;letter-spacing:2px;font-size:20px;font-style:italic;text-shadow:2px 2px 0 #000}
+.hud-stats{display:flex;gap:12px;align-items:center;font-variant-numeric:tabular-nums;font-weight:700}
+.hud-dinheiro{color:var(--verde)}
+#hud-estrelas{color:var(--amarelo);letter-spacing:1px}
+.hud-xp{height:6px;background:#232b38;border-radius:3px;margin-top:8px;overflow:hidden}
+#hud-xp-barra{height:100%;width:0;background:linear-gradient(90deg,var(--roxo),#00d4ff);transition:width .4s}
+.hud-status{font-size:12px;color:var(--muted);min-height:14px;margin-top:4px}
+main{padding:14px 14px 24px;max-width:640px;margin:0 auto}
+.aba{display:none}.aba.ativa{display:block}
+.linha-acoes{display:flex;gap:10px;margin-bottom:14px}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--borda);background:var(--card);color:var(--texto);padding:12px 16px;min-height:48px}
+.btn-primario{background:linear-gradient(135deg,#5b2ee5,#00a8cc);border:none;font-weight:800;flex:1}
+.btn-primario.grande{width:100%;font-size:17px}
+.btn-discreto{background:transparent}
+.btn-perigo{background:transparent;color:var(--vermelho);border-color:var(--vermelho)}
+h2{font-size:16px;margin:0 0 10px}
+.grupo-titulo{font-weight:900;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:20px 2px 8px;font-size:13px}
+.missao{background:var(--card);border:1px solid var(--borda);border-left:5px solid var(--amarelo);border-radius:14px;padding:14px;margin-bottom:10px}
+.missao.agenda{border-left-color:#00d4ff}
+.missao.atrasada{border-left-color:var(--vermelho)}
+.missao.feita{opacity:.55;border-left-color:var(--verde)}
+.missao-topo{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.missao-nome{font-weight:800;font-size:17px}
+.missao-meta{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.5}
+.missao-recompensa{color:var(--verde);font-weight:800;white-space:nowrap}
+.selo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 8px;border-radius:999px;background:#232b38;color:var(--muted);margin-right:6px}
+.selo.atrasada{background:#3a1620;color:var(--vermelho)}
+.missao-acoes{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.missao-acoes button{flex:1;min-height:44px;padding:8px}
+.btn-concluir{background:var(--verde);color:#0b1406;border:none;font-weight:900}
+.vazio{text-align:center;color:var(--muted);padding:40px 16px;line-height:1.6}
+#mapa{height:calc(100vh - 230px);min-height:380px;border-radius:16px;border:1px solid var(--borda);background:#10151d;z-index:1}
+/* Visual GTA: tiles escuros com filtro cinza-azulado, ruas claras, água teal */
+#mapa .leaflet-tile-pane{filter:saturate(.55) hue-rotate(8deg) brightness(1.12) contrast(.94)}
+#mapa .leaflet-container{background:#10151d}
+.marcador-gta{width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.6)}
+.marcador-gta span{transform:rotate(45deg);font-size:16px}
+#mapa-legenda{color:var(--muted);font-size:12px;text-align:center;margin-top:8px}
+.card{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:16px;margin:14px 0}
+.muted{color:var(--muted)}.pequeno{font-size:12px}
+.versao{text-align:center;color:var(--muted);margin:8px 0 4px;font-size:13px}
+#rodape{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:600;display:flex;gap:6px;background:rgba(18,23,32,.92);backdrop-filter:blur(10px);border:1px solid var(--borda);border-radius:20px;padding:6px}
+#rodape button{flex:1;border:none;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:20px;padding:8px 0;min-height:56px;color:var(--muted)}
+#rodape button span{font-size:11px;font-weight:700}
+#rodape button.ativo{background:linear-gradient(135deg,#5b2ee5,#00a8cc);color:#fff;border-radius:14px}
+.modal-fundo{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:900;display:flex;align-items:flex-end;justify-content:center}
+.modal-fundo[hidden]{display:none}
+.modal{background:#141a24;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px;position:relative}
+.modal-x{position:absolute;top:12px;right:12px;min-height:40px;padding:6px 12px}
+.modal label{display:block;margin:12px 0;font-size:13px;color:var(--muted);font-weight:700}
+.modal input,.modal select{display:block;width:100%;margin-top:6px;background:#0e131b;border:1px solid var(--borda);border-radius:10px;color:var(--texto);padding:13px;font-size:16px;min-height:48px}
+.grade2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grade3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.modal-acoes{display:flex;gap:8px;margin-top:18px}
+.modal-acoes button{flex:1}
+#overlay-concluida{position:fixed;inset:0;z-index:1000;background:radial-gradient(ellipse at center,rgba(0,0,0,.35),rgba(0,0,0,.88));display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+#overlay-concluida[hidden]{display:none}
+.concluida-titulo{font-size:52px;font-weight:900;font-style:italic;letter-spacing:2px;color:var(--amarelo);text-shadow:3px 3px 0 #000,-1px -1px 0 #000;line-height:1.05;animation:zoom .45s ease-out}
+@keyframes zoom{from{transform:scale(1.6);opacity:0}to{transform:scale(1);opacity:1}}
+#concluida-nome{font-size:20px;font-weight:800;margin:18px 0 6px}
+#concluida-recompensa{color:var(--verde);font-size:24px;font-weight:900;margin-bottom:26px}
+label.arquivo{display:inline-flex;align-items:center}
