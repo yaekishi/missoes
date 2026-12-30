@@ -9,7 +9,7 @@ var marcadorJogador = null, posicaoJogador = null, anguloJogador = 0;
 
 function padrao() {
   return { versao: 1, missoes: [], eventos: [], concluidas: {}, xp: 0, dinheiro: 0,
-           geo: {}, config: { url: '', senha: '' }, atualizadoEm: null };
+           geo: {}, financeiro: null, config: { url: '', senha: '' }, atualizadoEm: null };
 }
 function carregar() {
   try {
@@ -92,6 +92,7 @@ function render() {
   $('lista-missoes').innerHTML = html ||
     '<div class="vazio">🎯 Nenhuma missão por aqui.<br>Crie uma missão ou sincronize sua agenda na Config.</div>';
   ligarCards();
+  renderHoje();
 }
 function cardMissao(m) {
   var data = m.dia.split('-').reverse().slice(0, 2).join('/');
@@ -319,6 +320,8 @@ function irParaAba(nome) {
   document.querySelectorAll('#rodape button').forEach(function (b) {
     b.classList.toggle('ativo', b.getAttribute('data-aba') === nome);
   });
+  if (nome === 'hoje') { renderHoje(); buscarClima(); }
+  if (nome === 'agente') carregarConversa();
   if (nome === 'mapa') { iniciarMapa(); setTimeout(function () { if (mapa) { mapa.invalidateSize(); desenharMarcadores(); } }, 60); }
 }
 function relogio() {
@@ -337,6 +340,15 @@ document.addEventListener('DOMContentLoaded', function () {
     salvar(); $('modal-missao').hidden = true; render();
   };
   $('btn-sync').onclick = sincronizar;
+  $('btn-agente-enviar').onclick = function () { enviarComando($('agente-input').value); };
+  $('agente-input').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') enviarComando($('agente-input').value);
+  });
+  document.querySelectorAll('.btn-rapido').forEach(function (b) {
+    b.onclick = function () { enviarComando(b.getAttribute('data-comando')); };
+  });
+  buscarClima();
+  setInterval(function () { if (!document.hidden && estado.config.url) carregarConversa(true); }, 60000);
   $('btn-nav-encerrar').onclick = encerrarNavegacao;
   $('btn-nav-voz').onclick = function () {
     nav.voz = !nav.voz;
@@ -390,6 +402,160 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 });
+
+
+/* ---------- painel Hoje + agente ---------- */
+var climaCache = null, climaBuscando = false;
+function saudacao() {
+  var h = new Date().getHours();
+  return h < 6 ? 'Boa madrugada, Sidney' : h < 12 ? 'Bom dia, Sidney' : h < 18 ? 'Boa tarde, Sidney' : 'Boa noite, Sidney';
+}
+function proximaMissao() {
+  var agora = new Date();
+  var futuras = todasMissoes().filter(function (m) {
+    return !m.feita && new Date(m.dia + 'T' + (m.hora || '23:59') + ':00') >= agora;
+  });
+  if (futuras.length) return futuras[0];
+  return todasMissoes().filter(function (m) { return !m.feita; })[0] || null;
+}
+function renderHoje() {
+  if (!$('lista-hoje')) return;
+  var hoje = hojeISO(0);
+  var doDia = todasMissoes().filter(function (m) { return m.dia === hoje; });
+  var pendentes = doDia.filter(function (m) { return !m.feita; });
+  var atrasadas = todasMissoes().filter(atrasada);
+  $('hoje-data').textContent = new Date().toLocaleDateString('pt-BR',
+    { weekday: 'long', day: 'numeric', month: 'long' });
+  $('hoje-saudacao').textContent = saudacao();
+  var partes = [];
+  partes.push(doDia.length ? doDia.length + (doDia.length === 1 ? ' missão hoje' : ' missões hoje') +
+    ' (' + pendentes.length + ' pendente' + (pendentes.length === 1 ? '' : 's') + ')' : 'Nenhuma missão pra hoje');
+  if (atrasadas.length) partes.push(atrasadas.length + ' atrasada' + (atrasadas.length === 1 ? '' : 's') + ' ⭐');
+  var prox = proximaMissao();
+  if (prox) partes.push('próxima: ' + prox.titulo + (prox.hora ? ' às ' + prox.hora : '') +
+    (prox.dia !== hoje ? ' (' + prox.dia.split('-').reverse().slice(0, 2).join('/') + ')' : ''));
+  $('hoje-resumo').textContent = partes.join(' · ') + '.';
+  $('hoje-proxima').innerHTML = prox
+    ? '<div class="grupo-titulo">Próxima missão</div>' + cardMissao(prox) : '';
+  var f = estado.financeiro;
+  $('hoje-financeiro').innerHTML = f
+    ? '<div class="card"><h2>💰 Finanças do ciclo</h2>' +
+      (f.faltaPagar != null ? '<p>Falta pagar: <b>' + esc(f.faltaPagar) + '</b></p>' : '') +
+      (f.sobra != null ? '<p>Sobra do ciclo: <b>' + esc(f.sobra) + '</b></p>' : '') +
+      (f.totalMes != null ? '<p>Total do mês: <b>' + esc(f.totalMes) + '</b></p>' : '') +
+      (f.atualizadoEm ? '<p class="muted pequeno">Atualizado em ' + esc(f.atualizadoEm) + '</p>' : '') + '</div>'
+    : '<div class="card"><h2>💰 Finanças</h2><p class="muted">Sem resumo financeiro sincronizado ainda. ' +
+      'Peça na aba Agente: “O que falta pagar?” que eu atualizo aqui.</p></div>';
+  $('lista-hoje').innerHTML = doDia.length ? doDia.map(cardMissao).join('')
+    : '<div class="vazio">☀️ Dia livre por aqui.<br>Crie uma missão ou sincronize a agenda.</div>';
+  ligarCards();
+}
+var CLIMA_CODIGOS = { 0: 'céu limpo ☀️', 1: 'quase limpo 🌤️', 2: 'parcialmente nublado ⛅', 3: 'nublado ☁️',
+  45: 'neblina 🌫️', 48: 'neblina 🌫️', 51: 'garoa 🌦️', 53: 'garoa 🌦️', 55: 'garoa 🌦️',
+  61: 'chuva 🌧️', 63: 'chuva 🌧️', 65: 'chuva forte 🌧️', 71: 'neve ❄️', 73: 'neve ❄️', 75: 'neve forte ❄️',
+  80: 'pancadas de chuva 🌦️', 81: 'pancadas de chuva 🌦️', 82: 'pancadas fortes 🌧️',
+  95: 'trovoada ⛈️', 96: 'trovoada ⛈️', 99: 'trovoada ⛈️' };
+function buscarClima() {
+  if (climaBuscando) return;
+  if (climaCache && Date.now() - climaCache.quando < 30 * 60 * 1000) { mostrarClima(); return; }
+  var buscar = function (lat, lng) {
+    climaBuscando = true;
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lng +
+          '&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1')
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        climaBuscando = false;
+        if (!j || !j.current) throw new Error('sem clima');
+        climaCache = { quando: Date.now(), temp: Math.round(j.current.temperature_2m),
+          codigo: j.current.weather_code, vento: Math.round(j.current.wind_speed_10m),
+          max: j.daily ? Math.round(j.daily.temperature_2m_max[0]) : null,
+          min: j.daily ? Math.round(j.daily.temperature_2m_min[0]) : null };
+        mostrarClima();
+      }).catch(function () {
+        climaBuscando = false;
+        if ($('hoje-clima')) $('hoje-clima').textContent = '🌤️ Clima indisponível no momento.';
+      });
+  };
+  if (posicaoJogador) buscar(posicaoJogador.lat, posicaoJogador.lng);
+  else if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      posicaoJogador = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      buscar(posicaoJogador.lat, posicaoJogador.lng);
+    }, function () {
+      if ($('hoje-clima')) $('hoje-clima').textContent = '🌤️ Libere a localização pra ver o clima aqui.';
+    }, { timeout: 8000, maximumAge: 600000 });
+  }
+}
+function mostrarClima() {
+  if (!climaCache || !$('hoje-clima')) return;
+  $('hoje-clima').textContent = '🌤️ ' + climaCache.temp + '°C, ' +
+    (CLIMA_CODIGOS[climaCache.codigo] || 'tempo variável') +
+    (climaCache.max != null ? ' · máx ' + climaCache.max + '° / mín ' + climaCache.min + '°' : '') +
+    ' · vento ' + climaCache.vento + ' km/h';
+}
+
+/* conversa com o Muse via fila do backend */
+var conversaServidor = [], conversaLocal = [];
+function renderConversa() {
+  var ids = {};
+  conversaServidor.forEach(function (m) { ids[m.id] = true; });
+  var todas = conversaServidor.concat(conversaLocal.filter(function (m) { return !ids[m.id]; }));
+  todas.sort(function (a, b) { return String(a.data).localeCompare(String(b.data)); });
+  $('agente-conversa').innerHTML = todas.length ? todas.map(function (m) {
+    var meu = m.autor !== 'Muse';
+    return '<div class="msg ' + (meu ? 'msg-meu' : 'msg-muse') + '">' +
+      '<div class="msg-autor">' + (meu ? 'Você' : '🤖 Muse') + '</div>' +
+      '<div>' + esc(m.texto) + '</div>' +
+      (m.status ? '<div class="msg-status">' + esc(m.status) + '</div>' : '') + '</div>';
+  }).join('') : '<div class="vazio">🤖 Nenhuma conversa ainda.<br>Mande um comando ou toque num botão rápido.</div>';
+  var caixa = $('agente-conversa');
+  caixa.scrollTop = caixa.scrollHeight;
+}
+function agenteStatus(txt) { if ($('agente-status')) $('agente-status').textContent = txt || ''; }
+function carregarConversa(silencioso) {
+  if (!estado.config.url || !estado.config.senha) {
+    if (!silencioso) agenteStatus('Configure a conexão em Config ⚙️ pra falar comigo pelo app.');
+    renderConversa(); return Promise.resolve();
+  }
+  return chamarScript({ segredo: estado.config.senha, acao: 'conversa' })
+    .then(function (resp) {
+      if (!resp.ok) throw new Error(resp.erro || 'erro no script');
+      conversaServidor = resp.mensagens || [];
+      renderConversa();
+      var aguardando = conversaLocal.some(function (m) { return m.status; }) &&
+        conversaServidor.length && conversaServidor[conversaServidor.length - 1].autor !== 'Muse';
+      agenteStatus(aguardando ? '⏳ Aguardando resposta do Muse…' : '');
+    }).catch(function (err) {
+      if (!silencioso) agenteStatus('🔴 ' + err.message + ' (o script precisa da versão nova — reimplante o Code.gs)');
+      renderConversa();
+    });
+}
+function enviarComando(texto) {
+  texto = String(texto || '').trim();
+  if (!texto) return;
+  if (!estado.config.url || !estado.config.senha) {
+    agenteStatus('Configure a conexão em Config ⚙️ primeiro — é por ela que o comando chega em mim.');
+    return;
+  }
+  $('agente-input').value = '';
+  var local = { id: 'local-' + Date.now(), data: new Date().toISOString(), autor: 'Sidney',
+                texto: texto, status: 'enviando…' };
+  conversaLocal.push(local); renderConversa();
+  agenteStatus('⏳ Enviando comando…');
+  chamarScript({ segredo: estado.config.senha, acao: 'comando', texto: texto })
+    .then(function (resp) {
+      if (!resp.ok) throw new Error(resp.erro || 'erro no script');
+      local.id = resp.id || local.id;
+      local.status = '✓ enviado · aguardando resposta';
+      renderConversa();
+      agenteStatus('⏳ Comando na fila. Eu respondo aqui em alguns minutos.');
+      setTimeout(function () { carregarConversa(true); }, 15000);
+    }).catch(function (err) {
+      local.status = '🔴 não enviou: ' + err.message;
+      renderConversa();
+      agenteStatus('🔴 ' + err.message);
+    });
+}
 
 /* ---------- navegação interna (OSRM + GPS) ---------- */
 var nav = { ativa: false, mapa: null, missao: null, destino: null, watchId: null,

@@ -16,6 +16,9 @@ function doPost(e) {
     if (corpo.acao === 'eventos') return respostaJson({ ok: true, eventos: listarEventos() });
     if (corpo.acao === 'salvarEstado') return salvarEstado(corpo);
     if (corpo.acao === 'lerEstado') return lerEstado();
+    if (corpo.acao === 'comando') return registrarComando(corpo);
+    if (corpo.acao === 'conversa') return lerConversa();
+    if (corpo.acao === 'responder') return registrarResposta(corpo);
     return respostaJson({ ok: false, erro: 'acao desconhecida' });
   } catch (err) {
     return respostaJson({ ok: false, erro: String(err) });
@@ -92,4 +95,55 @@ function lerEstado() {
   var atualizadoEm = String(aba.getRange('B2').getValue() || '');
   if (!bruto) return respostaJson({ ok: true, estado: null, atualizadoEm: null });
   return respostaJson({ ok: true, estado: JSON.parse(bruto), atualizadoEm: atualizadoEm });
+}
+
+/* ---------- agente diário: fila de comandos + conversa ----------
+   Fluxo: app manda acao:'comando' -> linha na aba Fila (status 'pendente')
+   e na aba Conversa (autor 'Sidney'). O Muse lê a Fila direto na planilha,
+   executa e responde gravando na Conversa (autor 'Muse') — pode ser direto
+   na planilha ou via acao:'responder' {id, texto}. O app lê acao:'conversa'. */
+function obterAba(nome, cabecalho) {
+  var planilha = obterPlanilha();
+  var aba = planilha.getSheetByName(nome);
+  if (!aba) {
+    aba = planilha.insertSheet(nome);
+    aba.getRange(1, 1, 1, cabecalho.length).setValues([cabecalho]);
+  }
+  return aba;
+}
+function registrarComando(corpo) {
+  var texto = String(corpo.texto || '').trim();
+  if (!texto) return respostaJson({ ok: false, erro: 'comando vazio' });
+  var id = 'cmd-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  var agora = new Date().toISOString();
+  obterAba('Fila', ['id', 'data', 'texto', 'status']).appendRow([id, agora, texto, 'pendente']);
+  obterAba('Conversa', ['id', 'data', 'autor', 'texto']).appendRow([id, agora, 'Sidney', texto]);
+  return respostaJson({ ok: true, id: id });
+}
+function lerConversa() {
+  var aba = obterAba('Conversa', ['id', 'data', 'autor', 'texto']);
+  var valores = aba.getDataRange().getValues();
+  var mensagens = [];
+  for (var i = 1; i < valores.length; i++) {
+    if (!valores[i][3]) continue;
+    mensagens.push({ id: String(valores[i][0]), data: String(valores[i][1]),
+                     autor: String(valores[i][2]), texto: String(valores[i][3]) });
+  }
+  return respostaJson({ ok: true, mensagens: mensagens.slice(-100) });
+}
+/* Uso do Muse: grava a resposta e marca o comando como respondido. */
+function registrarResposta(corpo) {
+  var texto = String(corpo.texto || '').trim();
+  if (!texto) return respostaJson({ ok: false, erro: 'resposta vazia' });
+  var id = 'resp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  obterAba('Conversa', ['id', 'data', 'autor', 'texto'])
+    .appendRow([id, new Date().toISOString(), 'Muse', texto]);
+  if (corpo.id) {
+    var fila = obterAba('Fila', ['id', 'data', 'texto', 'status']);
+    var valores = fila.getDataRange().getValues();
+    for (var i = 1; i < valores.length; i++) {
+      if (String(valores[i][0]) === String(corpo.id)) fila.getRange(i + 1, 4).setValue('respondido');
+    }
+  }
+  return respostaJson({ ok: true, id: id });
 }

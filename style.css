@@ -93,3 +93,22 @@ label.arquivo{display:inline-flex;align-items:center}
 .btn-icone-ext{flex:0 0 40px!important;width:40px;height:40px;min-height:40px!important;border-radius:50%!important;padding:0!important;font-weight:900;font-size:15px;display:inline-flex;align-items:center;justify-content:center}
 .btn-google-icone{color:#8ab4f8}.btn-waze-icone{color:#33ccff}
 .popup-acoes a.icone-ext{width:34px;height:34px;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;font-weight:900}
+
+/* ---------- painel Hoje + agente ---------- */
+.hoje-hero{background:linear-gradient(150deg,#1b1430,#12202e);border-color:#3a2d5e}
+.hoje-hero h2{font-size:22px}
+#hoje-resumo{font-size:16px;line-height:1.5;margin:6px 0}
+#hoje-clima{margin:4px 0 0}
+#rodape button{font-size:18px}
+#rodape button span{font-size:10px}
+.agente-rapidos{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn-rapido{flex:1;min-height:44px;padding:8px 10px;font-weight:800;background:#232b38}
+.agente-conversa{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;padding:4px 2px}
+.msg{max-width:86%;border-radius:16px;padding:10px 14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.msg-meu{align-self:flex-end;background:linear-gradient(135deg,#5b2ee5,#00a8cc);border-bottom-right-radius:4px}
+.msg-muse{align-self:flex-start;background:var(--card);border:1px solid var(--borda);border-bottom-left-radius:4px}
+.msg-autor{font-size:11px;font-weight:900;letter-spacing:.5px;opacity:.75;margin-bottom:3px;text-transform:uppercase}
+.msg-status{font-size:11px;opacity:.8;margin-top:5px}
+.agente-enviar{display:flex;gap:8px;margin-top:10px}
+.agente-enviar input{flex:1;background:#0e131b;border:1px solid var(--borda);border-radius:12px;color:var(--texto);padding:13px;font-size:16px;min-height:52px}
+.agente-enviar button{flex:0 0 92px}

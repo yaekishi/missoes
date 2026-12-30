@@ -27,7 +27,20 @@
 </header>
 
 <main>
-  <section id="aba-missoes" class="aba ativa">
+  <section id="aba-hoje" class="aba ativa">
+    <div class="card hoje-hero">
+      <div id="hoje-data" class="muted"></div>
+      <h2 id="hoje-saudacao">Seu dia</h2>
+      <p id="hoje-resumo">Carregando seu dia…</p>
+      <p id="hoje-clima" class="muted">🌤️ Clima: buscando sua posição…</p>
+    </div>
+    <div id="hoje-proxima"></div>
+    <div id="hoje-financeiro"></div>
+    <div class="grupo-titulo">Missões de hoje</div>
+    <div id="lista-hoje"></div>
+  </section>
+
+  <section id="aba-missoes" class="aba">
     <div class="linha-acoes">
       <button id="btn-nova" class="btn-primario">+ Nova missão</button>
       <button id="btn-sync" class="btn-discreto" title="Sincronizar agenda">↻ Agenda</button>
@@ -40,9 +53,27 @@
     <div id="mapa-legenda">Marcadores = missões com local · toque num marcador pra ver e ir</div>
   </section>
 
+  <section id="aba-agente" class="aba">
+    <div class="card agente-topo">
+      <h2>🤖 Agente</h2>
+      <p class="muted pequeno">Mande um comando pro Muse. Ele entra numa fila, eu executo e a resposta aparece aqui (pode levar alguns minutos).</p>
+      <div class="agente-rapidos">
+        <button class="btn-rapido" data-comando="Resumo do dia">Resumo do dia</button>
+        <button class="btn-rapido" data-comando="O que falta pagar?">O que falta pagar?</button>
+        <button class="btn-rapido" data-comando="Próxima missão">Próxima missão</button>
+      </div>
+    </div>
+    <div id="agente-conversa" class="agente-conversa"></div>
+    <p id="agente-status" class="muted pequeno"></p>
+    <div class="agente-enviar">
+      <input id="agente-input" type="text" placeholder="Ex.: lembra de ligar pro Leonardo às 15h" autocomplete="off">
+      <button id="btn-agente-enviar" class="btn-primario">Enviar</button>
+    </div>
+  </section>
+
   <section id="aba-config" class="aba">
     <button id="btn-atualizar" class="btn-primario grande">🔄 Atualizar o app</button>
-    <div id="versao" class="versao">Versão v7</div>
+    <div id="versao" class="versao">Versão v8</div>
     <div class="card">
       <h2>Conexão com a agenda</h2>
       <p id="config-resumo" class="muted">URL não configurada</p>
@@ -58,8 +89,10 @@
 </main>
 
 <nav id="rodape">
-  <button data-aba="missoes" class="ativo">🎯<span>Missões</span></button>
+  <button data-aba="hoje" class="ativo">☀️<span>Hoje</span></button>
+  <button data-aba="missoes">🎯<span>Missões</span></button>
   <button data-aba="mapa">🗺️<span>Mapa</span></button>
+  <button data-aba="agente">🤖<span>Agente</span></button>
   <button data-aba="config">⚙️<span>Config</span></button>
 </nav>
 

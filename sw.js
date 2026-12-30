@@ -1,6 +1,6 @@
 'use strict';
 /* Rede primeiro: versão nova aparece ao abrir; cache é só reserva offline. */
-var CACHE = 'missoes-v7';
+var CACHE = 'missoes-v8';
 var ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'image.png'];
 self.addEventListener('install', function (ev) {
   ev.waitUntil(caches.open(CACHE).then(function (c) {
