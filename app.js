@@ -20,7 +20,7 @@ function vidaPadrao() {
 }
 function padrao() {
   return { versao: 1, missoes: [], eventos: [], concluidas: {}, xp: 0, dinheiro: 0,
-           geo: {}, financeiro: null, vida: vidaPadrao(),
+           geo: {}, financeiro: null, vida: vidaPadrao(), retornoSuecia2027: false,
            config: { url: '', senha: '', planilhaFinancasId: '' }, atualizadoEm: null };
 }
 function garantirVida() {
@@ -30,6 +30,52 @@ function garantirVida() {
   if (!estado.vida.trabalho) estado.vida.trabalho = v.trabalho;
   if (!estado.vida.projeto) estado.vida.projeto = v.projeto;
 }
+/* Migração única (v11): missões de retorno pra Suécia — férias no Brasil
+   até 20/01/2027. IDs fixos retorno-* + flag estado.retornoSuecia2027:
+   injeta só as que faltam e nunca duplica em reaberturas. Se ele apagar
+   uma missão depois, a flag impede que ela volte. */
+function migrarRetornoSuecia() {
+  if (estado.retornoSuecia2027) return false;
+  if (!Array.isArray(estado.missoes)) estado.missoes = [];
+  var novas = [
+    { id: 'retorno-contas-swedbank', dia: '2026-12-30', hora: '09:00', dinheiro: 150, xp: 75, dificuldade: 'normal',
+      titulo: 'Conferir leasing 01/01 e eletricidade 30/12 pagos no Swedbank' },
+    { id: 'retorno-leonardo-pendencia', dia: '2027-01-05', hora: '09:00', dinheiro: 200, xp: 100, dificuldade: 'dificil',
+      titulo: 'Resolver pendência do projeto do Leonardo (pagamento/equipamento)' },
+    { id: 'retorno-console-tunado', dia: '2027-01-08', hora: '09:00', dinheiro: 100, xp: 50, dificuldade: 'facil',
+      titulo: 'Conferir encomenda Console Tunado (chega antes da volta?)' },
+    { id: 'retorno-leonardo-pagamento', dia: '2027-01-10', hora: '09:00', dinheiro: 150, xp: 75, dificuldade: 'normal',
+      titulo: 'Conferir pagamento do Leonardo' },
+    { id: 'retorno-compras-brasil', dia: '2027-01-12', hora: '10:00', dinheiro: 150, xp: 75, dificuldade: 'normal',
+      titulo: 'Comprar o que só tem no Brasil (+ pedidos da Fernanda)' },
+    { id: 'retorno-nubank-pix', dia: '2027-01-14', hora: '09:00', dinheiro: 150, xp: 75, dificuldade: 'normal',
+      titulo: 'Pagar fatura do Nubank e organizar Pix/real que sobrou' },
+    { id: 'retorno-documentos', dia: '2027-01-16', hora: '09:00', dinheiro: 100, xp: 50, dificuldade: 'facil',
+      titulo: 'Conferir passaporte e residence permit' },
+    { id: 'retorno-despedida-malas', dia: '2027-01-18', hora: '10:00', dinheiro: 200, xp: 100, dificuldade: 'dificil',
+      titulo: 'Despedida da família / última visita; pesar malas' },
+    { id: 'retorno-checkin', dia: '2027-01-19', hora: '09:00', dinheiro: 100, xp: 50, dificuldade: 'facil',
+      titulo: 'Check-in do voo' },
+    { id: 'retorno-voo', dia: '2027-01-20', hora: '08:00', dinheiro: 300, xp: 150, dificuldade: 'epica',
+      titulo: 'Voo de volta pra Suécia ✈️' },
+    { id: 'retorno-ravena-andre', dia: '2027-01-21', hora: '10:00', dinheiro: 200, xp: 100, dificuldade: 'normal',
+      titulo: 'Buscar a Ravena com o André e acertar o pet sitter' },
+    { id: 'retorno-mercado-semana', dia: '2027-01-21', hora: '11:00', dinheiro: 100, xp: 50, dificuldade: 'facil',
+      titulo: 'Mercado da primeira semana' },
+    { id: 'retorno-bitiba', dia: '2027-01-22', hora: '09:00', dinheiro: 100, xp: 50, dificuldade: 'facil',
+      titulo: 'Pedido bitiba (selos vencem hoje, 120 SEK)' },
+    { id: 'retorno-kamiq', dia: '2027-01-22', hora: '10:00', dinheiro: 150, xp: 75, dificuldade: 'normal',
+      titulo: 'Conferir o Kamiq: bateria, pneus de inverno, aquecimento' },
+    { id: 'retorno-scania', dia: '2027-01-23', hora: '08:00', dinheiro: 200, xp: 100, dificuldade: 'normal',
+      titulo: 'Voltar à rotina Scania: turno, crachá, marmita' }
+  ];
+  novas.forEach(function (m) {
+    var existe = estado.missoes.some(function (x) { return x.id === m.id; });
+    if (!existe) estado.missoes.push(Object.assign({ local: '' }, m));
+  });
+  estado.retornoSuecia2027 = true;
+  return true;
+}
 function carregar() {
   try {
     var bruto = localStorage.getItem(CHAVE) || localStorage.getItem(CHAVE + '-backup');
@@ -38,6 +84,7 @@ function carregar() {
   if (!estado.config) estado.config = { url: '', senha: '', planilhaFinancasId: '' };
   if (estado.config.planilhaFinancasId === undefined) estado.config.planilhaFinancasId = '';
   garantirVida();
+  if (migrarRetornoSuecia()) salvar(false);
 }
 function salvar(carimbar) {
   if (carimbar !== false) estado.atualizadoEm = new Date().toISOString();
@@ -381,7 +428,7 @@ function sincronizar() {
         var config = estado.config;
         estado = Object.assign(padrao(), resp.estado);
         estado.config = config; garantirVida();
-        salvar(false);
+        if (migrarRetornoSuecia()) salvar(); else salvar(false);
       }
       status('🟢 Agenda sincronizada às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
       render(); desenharMarcadores();
@@ -540,7 +587,7 @@ document.addEventListener('DOMContentLoaded', function () {
     arquivo.text().then(function (texto) {
       var config = estado.config;
       estado = Object.assign(padrao(), JSON.parse(texto));
-      estado.config = config; garantirVida();
+      estado.config = config; garantirVida(); migrarRetornoSuecia();
       salvar(); render(); alert('Dados importados ✓');
     }).catch(function () { alert('Arquivo inválido.'); });
   };
