@@ -106,7 +106,8 @@ function cardMissao(m) {
     (m.feita
       ? '<button class="btn-desfazer">↩ Desfazer</button>'
       : '<button class="btn-concluir">✓ Concluir missão</button>') +
-    (m.local ? '<button class="btn-ir">🧭 Ir</button><button class="btn-mapa">🗺️ Mapa</button>' : '') +
+    (m.local ? '<button class="btn-navegar">🧭 Navegar</button><button class="btn-ir btn-icone-ext btn-google-icone" title="Google Maps" aria-label="Google Maps">G</button>' +
+      '<button class="btn-waze btn-icone-ext btn-waze-icone" title="Waze" aria-label="Waze">W</button><button class="btn-mapa">🗺️</button>' : '') +
     (m.origem === 'manual' ? '<button class="btn-editar">✏️</button>' : '') +
     '</div></article>';
 }
@@ -118,7 +119,9 @@ function ligarCards() {
     var b;
     if ((b = card.querySelector('.btn-concluir'))) b.onclick = function () { concluir(m); };
     if ((b = card.querySelector('.btn-desfazer'))) b.onclick = function () { desfazer(m); };
+    if ((b = card.querySelector('.btn-navegar'))) b.onclick = function () { abrirNavegacao(m); };
     if ((b = card.querySelector('.btn-ir'))) b.onclick = function () { abrirRota(m.local); };
+    if ((b = card.querySelector('.btn-waze'))) b.onclick = function () { abrirWaze(m.local); };
     if ((b = card.querySelector('.btn-mapa'))) b.onclick = function () { irParaAba('mapa'); mostrarNoMapa(m); };
     if ((b = card.querySelector('.btn-editar'))) b.onclick = function () { abrirEditor(m.id); };
   });
@@ -139,6 +142,13 @@ function desfazer(m) {
 }
 function abrirRota(local) {
   window.open('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(local), '_blank');
+}
+function abrirWaze(local) {
+  geocodificar(local).then(function (p) {
+    var url = p ? 'https://waze.com/ul?ll=' + p.lat + ',' + p.lng + '&navigate=yes'
+                : 'https://waze.com/ul?q=' + encodeURIComponent(local) + '&navigate=yes';
+    window.open(url, '_blank');
+  });
 }
 
 /* ---------- editor ---------- */
@@ -215,8 +225,11 @@ function desenharMarcadores() {
       L.marker([p.lat, p.lng], { icon: iconeMarcador(cor, m.origem === 'agenda' ? '📅' : '🎯') })
         .addTo(camadaMarcadores)
         .bindPopup('<b>' + esc(m.titulo) + '</b><br>' + esc(m.local) +
-          '<br><a href="https://www.google.com/maps/dir/?api=1&destination=' +
-          encodeURIComponent(m.local) + '" target="_blank">🧭 Ir (Google Maps)</a>');
+          '<div class="popup-acoes">' +
+          '<button class="pop-navegar" onclick="navegarPorId(\'' + esc(m.id) + '\')">🧭 Navegar</button>' +
+          '<a href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(m.local) +
+          '" target="_blank" class="icone-ext" title="Google Maps" aria-label="Google Maps" style="color:#8ab4f8">G</a>' +
+          '<a href="https://waze.com/ul?ll=' + p.lat + ',' + p.lng + '&navigate=yes" target="_blank" class="icone-ext" title="Waze" aria-label="Waze" style="color:#33ccff">W</a></div>');
     });
   });
 }
@@ -299,6 +312,12 @@ document.addEventListener('DOMContentLoaded', function () {
     salvar(); $('modal-missao').hidden = true; render();
   };
   $('btn-sync').onclick = sincronizar;
+  $('btn-nav-encerrar').onclick = encerrarNavegacao;
+  $('btn-nav-voz').onclick = function () {
+    nav.voz = !nav.voz;
+    $('btn-nav-voz').textContent = nav.voz ? '🔊' : '🔇';
+    if (!nav.voz && window.speechSynthesis) speechSynthesis.cancel();
+  };
   $('btn-concluida-ok').onclick = function () { $('overlay-concluida').hidden = true; };
   document.querySelectorAll('[data-fechar]').forEach(function (b) {
     b.onclick = function () { b.closest('.modal-fundo').hidden = true; };
@@ -346,3 +365,246 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 });
+
+/* ---------- navegação interna (OSRM + GPS) ---------- */
+var nav = { ativa: false, mapa: null, missao: null, destino: null, watchId: null,
+  posicao: null, marcadorEu: null, marcadorDestino: null, linhaRota: null,
+  rota: null, passos: [], buscandoRota: false, ultimoRecalculo: 0,
+  voz: true, falado: {}, chegou: false, primeiraPosicao: true };
+
+function navegarPorId(id) {
+  var m = todasMissoes().filter(function (x) { return x.id === id; })[0];
+  if (m) abrirNavegacao(m);
+}
+function navAviso(txt) {
+  var el = $('nav-aviso');
+  if (!txt) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false; el.textContent = txt;
+}
+function fmtDistancia(m) {
+  if (m == null || isNaN(m)) return '—';
+  if (m < 950) return Math.max(0, Math.round(m / 10) * 10) + ' m';
+  return (m / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km';
+}
+function fmtTempo(seg) {
+  if (seg == null || isNaN(seg)) return '';
+  var min = Math.round(seg / 60);
+  if (min < 60) return min + ' min';
+  return Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0') + ' min';
+}
+function haversine(a, b) {
+  var R = 6371000, rad = Math.PI / 180;
+  var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function rumo(a, b) {
+  var rad = Math.PI / 180;
+  var y = Math.sin((b.lng - a.lng) * rad) * Math.cos(b.lat * rad);
+  var x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) -
+          Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos((b.lng - a.lng) * rad);
+  return (Math.atan2(y, x) / rad + 360) % 360;
+}
+/* distância do ponto ao traçado + quanto já andou ao longo da rota */
+function progressoNaRota(pos) {
+  if (!nav.rota || nav.rota.length < 2) return null;
+  var melhor = { dist: Infinity, aoLongo: 0 }, acumulado = 0;
+  for (var i = 0; i < nav.rota.length - 1; i++) {
+    var a = nav.rota[i], b = nav.rota[i + 1];
+    var seg = haversine(a, b);
+    /* projeção simples em graus (suficiente pra trechos curtos) */
+    var dx = b.lng - a.lng, dy = b.lat - a.lat;
+    var t = (dx * dx + dy * dy) ? ((pos.lng - a.lng) * dx + (pos.lat - a.lat) * dy) / (dx * dx + dy * dy) : 0;
+    t = Math.max(0, Math.min(1, t));
+    var proj = { lat: a.lat + dy * t, lng: a.lng + dx * t };
+    var d = haversine(pos, proj);
+    if (d < melhor.dist) melhor = { dist: d, aoLongo: acumulado + seg * t };
+    acumulado += seg;
+  }
+  melhor.total = acumulado;
+  return melhor;
+}
+function instrucaoPasso(passo) {
+  var man = passo.maneuver || {}, tipo = man.type || '', mod = man.modifier || '';
+  var rua = passo.name ? ' na ' + passo.name : '';
+  var seta = '⬆️', texto;
+  if (tipo === 'arrive') { texto = 'Você chegou ao destino'; seta = '🏁'; }
+  else if (tipo === 'depart') texto = 'Siga em frente' + rua;
+  else if (tipo === 'roundabout' || tipo === 'rotary') {
+    texto = 'Na rotatória, pegue a ' + (man.exit || 1) + 'ª saída' + rua; seta = '🔄';
+  } else if (mod.indexOf('left') >= 0) {
+    texto = (mod === 'slight left' ? 'Mantenha-se à esquerda' :
+             mod === 'sharp left' ? 'Vire bem à esquerda' : 'Vire à esquerda') + rua;
+    seta = mod === 'slight left' ? '↖️' : '⬅️';
+  } else if (mod.indexOf('right') >= 0) {
+    texto = (mod === 'slight right' ? 'Mantenha-se à direita' :
+             mod === 'sharp right' ? 'Vire bem à direita' : 'Vire à direita') + rua;
+    seta = mod === 'slight right' ? '↗️' : '➡️';
+  } else if (mod === 'uturn') { texto = 'Faça o retorno' + rua; seta = '↩️'; }
+  else texto = 'Siga em frente' + rua;
+  return { texto: texto, seta: seta };
+}
+function falar(texto) {
+  if (!nav.voz || !window.speechSynthesis) return;
+  try {
+    var u = new SpeechSynthesisUtterance(texto);
+    u.lang = 'pt-BR';
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function abrirNavegacao(m) {
+  if (!m.local) return;
+  nav.missao = m; nav.ativa = true; nav.chegou = false; nav.falado = {};
+  nav.rota = null; nav.passos = []; nav.posicao = null; nav.primeiraPosicao = true;
+  $('tela-nav').hidden = false;
+  $('nav-destino').textContent = '🎯 ' + m.titulo + ' · ' + m.local;
+  $('nav-instrucao').textContent = 'Localizando destino…';
+  $('nav-distancia-curva').textContent = '—';
+  $('nav-km').textContent = '—'; $('nav-tempo').textContent = '';
+  $('btn-nav-voz').textContent = nav.voz ? '🔊' : '🔇';
+  navAviso('');
+  if (typeof L === 'undefined') { navAviso('Mapa não carregou. Verifique a internet e tente de novo.'); return; }
+  if (!nav.mapa) {
+    nav.mapa = L.map('mapa-nav', { zoomControl: false }).setView([-23.55, -46.63], 15);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '© OpenStreetMap © CARTO', maxZoom: 19
+    }).addTo(nav.mapa);
+  }
+  setTimeout(function () { if (nav.mapa) nav.mapa.invalidateSize(); }, 60);
+  geocodificar(m.local).then(function (p) {
+    if (!nav.ativa) return;
+    if (!p) {
+      navAviso('Não encontrei esse local no mapa: "' + m.local + '". Confira o endereço da missão ou use o Google Maps/Waze.');
+      $('nav-instrucao').textContent = 'Destino não encontrado';
+      return;
+    }
+    nav.destino = p;
+    if (nav.marcadorDestino) nav.mapa.removeLayer(nav.marcadorDestino);
+    nav.marcadorDestino = L.marker([p.lat, p.lng], { icon: iconeMarcador('#a259ff', '🎯') })
+      .addTo(nav.mapa);
+    nav.mapa.setView([p.lat, p.lng], 15);
+    iniciarGPS();
+  });
+}
+function iniciarGPS() {
+  if (!navigator.geolocation) {
+    navAviso('Este aparelho/navegador não oferece GPS. Use o Google Maps ou Waze.');
+    return;
+  }
+  $('nav-instrucao').textContent = 'Procurando GPS…';
+  if (nav.watchId != null) navigator.geolocation.clearWatch(nav.watchId);
+  nav.watchId = navigator.geolocation.watchPosition(aoMover, function (err) {
+    if (!nav.ativa) return;
+    if (err.code === 1) navAviso('Permissão de localização negada. Libere o GPS pro app nos Ajustes e tente de novo.');
+    else if (err.code === 3) navAviso('GPS demorando pra responder. Vá pra um lugar aberto e aguarde.');
+    else navAviso('Sem sinal de GPS no momento. A navegação continua quando o sinal voltar.');
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+}
+function aoMover(pos) {
+  if (!nav.ativa) return;
+  var anterior = nav.posicao;
+  nav.posicao = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  navAviso('');
+  var angulo = (pos.coords.heading != null && !isNaN(pos.coords.heading)) ? pos.coords.heading
+    : (anterior && haversine(anterior, nav.posicao) > 5 ? rumo(anterior, nav.posicao) : null);
+  var icone = L.divIcon({ className: '', iconSize: [38, 38], iconAnchor: [19, 19],
+    html: '<div class="seta-usuario"><div style="transform:rotate(' + (angulo || 0) + 'deg)"></div></div>' });
+  if (!nav.marcadorEu) nav.marcadorEu = L.marker([nav.posicao.lat, nav.posicao.lng], { icon: icone }).addTo(nav.mapa);
+  else { nav.marcadorEu.setLatLng([nav.posicao.lat, nav.posicao.lng]); nav.marcadorEu.setIcon(icone); }
+  if (nav.primeiraPosicao) {
+    nav.primeiraPosicao = false;
+    nav.mapa.setView([nav.posicao.lat, nav.posicao.lng], 17);
+    buscarRota();
+  } else {
+    nav.mapa.panTo([nav.posicao.lat, nav.posicao.lng]);
+  }
+  atualizarHUD();
+}
+function buscarRota() {
+  if (!nav.posicao || !nav.destino || nav.buscandoRota) return;
+  nav.buscandoRota = true;
+  nav.ultimoRecalculo = Date.now();
+  var url = 'https://router.project-osrm.org/route/v1/driving/' +
+    nav.posicao.lng + ',' + nav.posicao.lat + ';' + nav.destino.lng + ',' + nav.destino.lat +
+    '?steps=true&geometries=geojson&overview=full';
+  fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+    nav.buscandoRota = false;
+    if (!nav.ativa) return;
+    if (!j || j.code !== 'Ok' || !j.routes || !j.routes.length) {
+      navAviso('Não achei rota de carro até esse destino. Tente o Google Maps ou Waze.');
+      return;
+    }
+    var rota = j.routes[0];
+    nav.rota = rota.geometry.coordinates.map(function (c) { return { lat: c[1], lng: c[0] }; });
+    nav.duracaoTotal = rota.duration;
+    nav.distanciaTotal = rota.distance;
+    var acumulado = 0;
+    nav.passos = (rota.legs[0].steps || []).map(function (passo) {
+      var item = { passo: passo, inicio: acumulado };
+      acumulado += passo.distance || 0;
+      return item;
+    });
+    nav.falado = {};
+    if (nav.linhaRota) nav.mapa.removeLayer(nav.linhaRota);
+    nav.linhaRota = L.polyline(nav.rota.map(function (p) { return [p.lat, p.lng]; }),
+      { color: '#a259ff', weight: 8, opacity: 0.9, lineJoin: 'round' }).addTo(nav.mapa);
+    atualizarHUD();
+  }).catch(function () {
+    nav.buscandoRota = false;
+    if (nav.ativa) navAviso('Sem internet pra calcular a rota. Verifique a conexão — tento de novo ao recalcular.');
+  });
+}
+function atualizarHUD() {
+  if (!nav.ativa || !nav.posicao || !nav.destino) return;
+  var distDestino = haversine(nav.posicao, nav.destino);
+  if (distDestino < 40 && !nav.chegou) {
+    nav.chegou = true;
+    $('nav-seta').textContent = '🏁';
+    $('nav-distancia-curva').textContent = 'Chegou!';
+    $('nav-instrucao').textContent = 'Missão no local — você chegou ao destino 🎯';
+    $('nav-km').textContent = '0 m'; $('nav-tempo').textContent = '';
+    falar('Você chegou ao destino.');
+    return;
+  }
+  if (!nav.rota) { $('nav-instrucao').textContent = 'Calculando rota…'; return; }
+  var prog = progressoNaRota(nav.posicao);
+  if (!prog) return;
+  /* saiu da rota: recalcula com throttle de 15s */
+  if (prog.dist > 60 && Date.now() - nav.ultimoRecalculo > 15000 && !nav.buscandoRota) {
+    $('nav-instrucao').textContent = 'Recalculando rota…';
+    buscarRota();
+    return;
+  }
+  var restante = Math.max(0, prog.total - prog.aoLongo);
+  var tempoRestante = nav.distanciaTotal ? nav.duracaoTotal * (restante / nav.distanciaTotal) : null;
+  $('nav-km').textContent = fmtDistancia(restante);
+  $('nav-tempo').textContent = tempoRestante ? fmtTempo(tempoRestante) + ' restantes' : '';
+  /* próxima manobra: primeiro passo que começa depois de onde estamos */
+  var proximo = null;
+  for (var i = 0; i < nav.passos.length; i++) {
+    if (nav.passos[i].inicio > prog.aoLongo + 10) { proximo = nav.passos[i]; proximo.indice = i; break; }
+  }
+  if (!proximo) proximo = nav.passos[nav.passos.length - 1];
+  if (!proximo) return;
+  var distCurva = Math.max(0, proximo.inicio - prog.aoLongo);
+  var inst = instrucaoPasso(proximo.passo);
+  $('nav-seta').textContent = inst.seta;
+  $('nav-distancia-curva').textContent = fmtDistancia(distCurva);
+  $('nav-instrucao').textContent = inst.texto;
+  /* voz ao aproximar da curva (200m e 50m, uma vez cada) */
+  [200, 50].forEach(function (limiar) {
+    var chave = proximo.indice + '-' + limiar;
+    if (distCurva <= limiar && distCurva > limiar - 120 && !nav.falado[chave]) {
+      nav.falado[chave] = true;
+      falar('Em ' + fmtDistancia(distCurva) + ', ' + inst.texto.charAt(0).toLowerCase() + inst.texto.slice(1) + '.');
+    }
+  });
+}
+function encerrarNavegacao() {
+  nav.ativa = false;
+  if (nav.watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(nav.watchId);
+  nav.watchId = null;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  $('tela-nav').hidden = true;
+}

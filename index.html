@@ -36,13 +36,13 @@
   </section>
 
   <section id="aba-mapa" class="aba">
-    <div id="mapa"></div>
+    <div id="mapa" class="mapa-gta"></div>
     <div id="mapa-legenda">Marcadores = missões com local · toque num marcador pra ver e ir</div>
   </section>
 
   <section id="aba-config" class="aba">
     <button id="btn-atualizar" class="btn-primario grande">🔄 Atualizar o app</button>
-    <div id="versao" class="versao">Versão v1</div>
+    <div id="versao" class="versao">Versão v2</div>
     <div class="card">
       <h2>Conexão com a agenda</h2>
       <p id="config-resumo" class="muted">URL não configurada</p>
@@ -113,6 +113,25 @@
     <div id="concluida-nome"></div>
     <div id="concluida-recompensa"></div>
     <button id="btn-concluida-ok" class="btn-primario grande">Continuar</button>
+  </div>
+</div>
+
+
+<div id="tela-nav" hidden>
+  <div id="mapa-nav" class="mapa-gta"></div>
+  <div id="nav-hud-topo">
+    <div id="nav-seta">⬆️</div>
+    <div id="nav-instrucao-caixa">
+      <div id="nav-distancia-curva">—</div>
+      <div id="nav-instrucao">Procurando GPS…</div>
+      <div id="nav-destino"></div>
+    </div>
+  </div>
+  <div id="nav-aviso" hidden></div>
+  <div id="nav-hud-baixo">
+    <div id="nav-restante"><b id="nav-km">—</b><span id="nav-tempo"></span></div>
+    <button id="btn-nav-voz" title="Voz">🔊</button>
+    <button id="btn-nav-encerrar">✕ Encerrar</button>
   </div>
 </div>
 
