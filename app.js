@@ -186,8 +186,8 @@ function salvarMissao() {
 function iniciarMapa() {
   if (mapa || typeof L === 'undefined') return;
   mapa = L.map('mapa', { zoomControl: false }).setView([-23.55, -46.63], 12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '© OpenStreetMap © CARTO', maxZoom: 19
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap', maxZoom: 19
   }).addTo(mapa);
   camadaMarcadores = L.layerGroup().addTo(mapa);
   if (navigator.geolocation) {
@@ -467,8 +467,8 @@ function abrirNavegacao(m) {
   if (typeof L === 'undefined') { navAviso('Mapa não carregou. Verifique a internet e tente de novo.'); return; }
   if (!nav.mapa) {
     nav.mapa = L.map('mapa-nav', { zoomControl: false }).setView([-23.55, -46.63], 15);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '© OpenStreetMap © CARTO', maxZoom: 19
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap', maxZoom: 19
     }).addTo(nav.mapa);
   }
   setTimeout(function () { if (nav.mapa) nav.mapa.invalidateSize(); }, 60);

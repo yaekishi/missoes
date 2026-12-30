@@ -36,8 +36,8 @@ h2{font-size:16px;margin:0 0 10px}
 .btn-concluir{background:var(--verde);color:#0b1406;border:none;font-weight:900}
 .vazio{text-align:center;color:var(--muted);padding:40px 16px;line-height:1.6}
 #mapa{height:calc(100vh - 230px);min-height:380px;border-radius:16px;border:1px solid var(--borda);background:#10151d;z-index:1}
-/* Visual GTA: tiles escuros com filtro cinza-azulado, ruas claras, água teal */
-#mapa .leaflet-tile-pane{filter:saturate(.55) hue-rotate(8deg) brightness(1.12) contrast(.94)}
+/* Visual GTA: tiles OSM invertidos — fundo cinza-azulado escuro, vias claras, água teal */
+#mapa .leaflet-tile-pane{filter:invert(.92) hue-rotate(190deg) saturate(.5) brightness(1) contrast(.95)}
 #mapa .leaflet-container{background:#10151d}
 .marcador-gta{width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.6)}
 .marcador-gta span{transform:rotate(45deg);font-size:16px}
@@ -68,7 +68,7 @@ h2{font-size:16px;margin:0 0 10px}
 label.arquivo{display:inline-flex;align-items:center}
 
 /* ---------- navegação interna estilo GTA ---------- */
-.mapa-gta .leaflet-tile-pane{filter:saturate(.55) hue-rotate(8deg) brightness(1.12) contrast(.94)}
+.mapa-gta .leaflet-tile-pane{filter:invert(.92) hue-rotate(190deg) saturate(.5) brightness(1) contrast(.95)}
 .btn-navegar{background:linear-gradient(135deg,#5b2ee5,#00a8cc);border:none;font-weight:900}
 #tela-nav{position:fixed;inset:0;z-index:1100;background:#0b0e13}
 #tela-nav[hidden]{display:none}
