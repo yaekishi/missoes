@@ -5,6 +5,7 @@ var CHAVE = 'missoes-v1';
 var estado = null;
 var editandoId = null;
 var mapa = null, camadaMarcadores = null;
+var marcadorJogador = null, posicaoJogador = null, anguloJogador = 0;
 
 function padrao() {
   return { versao: 1, missoes: [], eventos: [], concluidas: {}, xp: 0, dinheiro: 0,
@@ -191,14 +192,38 @@ function iniciarMapa() {
   }).addTo(mapa);
   camadaMarcadores = L.layerGroup().addTo(mapa);
   if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      mapa.setView([pos.coords.latitude, pos.coords.longitude], 13);
-      L.circleMarker([pos.coords.latitude, pos.coords.longitude],
-        { radius: 8, color: '#fff', weight: 2, fillColor: '#2e9bff', fillOpacity: 1 })
-        .addTo(mapa).bindPopup('Você está aqui');
-      desenharMarcadores();
-    }, function () { desenharMarcadores(); }, { timeout: 4000 });
+    var centrou = false, tratouErro = false;
+    navigator.geolocation.watchPosition(function (pos) {
+      var anterior = posicaoJogador;
+      posicaoJogador = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      if (pos.coords.heading != null && !isNaN(pos.coords.heading)) anguloJogador = pos.coords.heading;
+      else if (anterior && haversine(anterior, posicaoJogador) > 5) anguloJogador = rumo(anterior, posicaoJogador);
+      if (!marcadorJogador) {
+        marcadorJogador = L.marker([posicaoJogador.lat, posicaoJogador.lng],
+          { icon: iconeJogador(anguloJogador), zIndexOffset: 1000 })
+          .addTo(mapa).bindPopup('Você está aqui');
+      } else {
+        marcadorJogador.setLatLng([posicaoJogador.lat, posicaoJogador.lng]);
+        marcadorJogador.setIcon(iconeJogador(anguloJogador));
+      }
+      if (!centrou) {
+        centrou = true;
+        mapa.setView([posicaoJogador.lat, posicaoJogador.lng], 13);
+        desenharMarcadores();
+      }
+    }, function () {
+      if (!tratouErro) { tratouErro = true; desenharMarcadores(); }
+    }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 });
   } else desenharMarcadores();
+}
+/* Posição do jogador estilo GTA: seta branca de contorno preto, apontando
+   pra cima (norte) e girando conforme heading/rumo. SVG inline, sem imagem. */
+function iconeJogador(angulo) {
+  return L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
+    html: '<div class="jogador-gta">' +
+      '<svg viewBox="0 0 34 34" style="transform:rotate(' + (angulo || 0) + 'deg)" aria-hidden="true">' +
+      '<path d="M17 3 L29 29 L17 22.5 L5 29 Z" fill="#ffffff" stroke="#000000" ' +
+      'stroke-width="3" stroke-linejoin="round"/></svg></div>' });
 }
 function iconeMarcador(cor, emoji) {
   return L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 32],
@@ -369,7 +394,7 @@ document.addEventListener('DOMContentLoaded', function () {
 /* ---------- navegação interna (OSRM + GPS) ---------- */
 var nav = { ativa: false, mapa: null, missao: null, destino: null, watchId: null,
   posicao: null, marcadorEu: null, marcadorDestino: null, linhaRota: null,
-  rota: null, passos: [], buscandoRota: false, ultimoRecalculo: 0,
+  rota: null, passos: [], buscandoRota: false, ultimoRecalculo: 0, angulo: 0,
   voz: true, falado: {}, chegou: false, primeiraPosicao: true };
 
 function navegarPorId(id) {
@@ -457,6 +482,7 @@ function abrirNavegacao(m) {
   if (!m.local) return;
   nav.missao = m; nav.ativa = true; nav.chegou = false; nav.falado = {};
   nav.rota = null; nav.passos = []; nav.posicao = null; nav.primeiraPosicao = true;
+  nav.angulo = anguloJogador;
   $('tela-nav').hidden = false;
   $('nav-destino').textContent = '🎯 ' + m.titulo + ' · ' + m.local;
   $('nav-instrucao').textContent = 'Localizando destino…';
@@ -506,11 +532,11 @@ function aoMover(pos) {
   var anterior = nav.posicao;
   nav.posicao = { lat: pos.coords.latitude, lng: pos.coords.longitude };
   navAviso('');
-  var angulo = (pos.coords.heading != null && !isNaN(pos.coords.heading)) ? pos.coords.heading
-    : (anterior && haversine(anterior, nav.posicao) > 5 ? rumo(anterior, nav.posicao) : null);
-  var icone = L.divIcon({ className: '', iconSize: [38, 38], iconAnchor: [19, 19],
-    html: '<div class="seta-usuario"><div style="transform:rotate(' + (angulo || 0) + 'deg)"></div></div>' });
-  if (!nav.marcadorEu) nav.marcadorEu = L.marker([nav.posicao.lat, nav.posicao.lng], { icon: icone }).addTo(nav.mapa);
+  if (pos.coords.heading != null && !isNaN(pos.coords.heading)) nav.angulo = pos.coords.heading;
+  else if (anterior && haversine(anterior, nav.posicao) > 5) nav.angulo = rumo(anterior, nav.posicao);
+  anguloJogador = nav.angulo;
+  var icone = iconeJogador(nav.angulo);
+  if (!nav.marcadorEu) nav.marcadorEu = L.marker([nav.posicao.lat, nav.posicao.lng], { icon: icone, zIndexOffset: 1000 }).addTo(nav.mapa);
   else { nav.marcadorEu.setLatLng([nav.posicao.lat, nav.posicao.lng]); nav.marcadorEu.setIcon(icone); }
   if (nav.primeiraPosicao) {
     nav.primeiraPosicao = false;

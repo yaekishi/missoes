@@ -84,8 +84,9 @@ label.arquivo{display:inline-flex;align-items:center}
 #nav-km{font-size:22px;color:var(--verde)}
 #nav-tempo{color:var(--muted);font-size:13px}
 #btn-nav-encerrar{background:var(--vermelho);border:none;color:#fff;font-weight:900}
-.seta-usuario{width:38px;height:38px;display:flex;align-items:center;justify-content:center}
-.seta-usuario div{width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:30px solid #2e9bff;filter:drop-shadow(0 0 3px #fff) drop-shadow(0 2px 4px rgba(0,0,0,.7));transition:transform .3s}
+/* Jogador estilo GTA: seta branca de contorno preto (SVG inline no app.js) */
+.jogador-gta{width:34px;height:34px;pointer-events:none}
+.jogador-gta svg{width:34px;height:34px;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.65));transition:transform .3s ease-out;transform-origin:50% 50%}
 .popup-acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .popup-acoes button,.popup-acoes a{padding:8px 10px;border-radius:10px;border:1px solid #2a3242;background:#161b24;color:#eef2f7;text-decoration:none;font-weight:800;font-size:13px;min-height:0}
 .popup-acoes .pop-navegar{background:linear-gradient(135deg,#5b2ee5,#00a8cc);border:none}
