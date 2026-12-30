@@ -73,8 +73,18 @@ de nome pra SidOS não apagar nada. Repo/URL também seguem os mesmos.
   na planilha ou via `acao:'responder'`).
 - App → `acao:'conversa'` lê as últimas 100 mensagens (ao abrir a aba e a
   cada 60s com o app aberto).
-- Resumo financeiro vem de `estado.financeiro`
-  (`{faltaPagar, sobra, totalMes, transferenciaFernanda, atualizadoEm}`),
-  gravado pelo Muse no estado sincronizado.
+- **Finanças conectado (v10)**: status financeiro real, direto do app
+  Finanças. Na Config do SidOS ele cola o ID da planilha
+  "Finanças — compras Apple Pay" (guardado só no aparelho; aceita a URL
+  inteira). Ao sincronizar e ao abrir o Hoje, o app chama
+  `acao:'financeiro'`; o script abre a planilha (mesma conta Google),
+  lê a aba Estado (A2 JSON) e calcula no servidor com as mesmas regras
+  do Finanças: ciclo pelo salário (22/sáb→21/dom→23), total do mês =
+  fixas devidas SEK + faturas SEK + transferência Fernanda (Nubank/BRL
+  fora), fatura estimada quando a digitada está zerada, falta pagar,
+  sobra = salário − total, próximas contas não pagas com vencimento.
+  Somente leitura na planilha do Finanças. Cards Hoje/Vida/Fernanda
+  mostram falta pagar, sobra, total, próximas contas e a hora da
+  atualização. Sem ID configurado, o card orienta onde pegar.
 
 Repo público só com código: nenhuma senha, URL ou dado pessoal aqui.

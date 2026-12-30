@@ -129,9 +129,9 @@
 
   <section id="aba-config" class="aba">
     <button id="btn-atualizar" class="btn-primario grande">🔄 Atualizar o app</button>
-    <div id="versao" class="versao">Versão v9 · SidOS</div>
+    <div id="versao" class="versao">Versão v10 · SidOS</div>
     <div class="card">
-      <h2>Conexão com a agenda</h2>
+      <h2>Conexão (agenda + Finanças)</h2>
       <p id="config-resumo" class="muted">URL não configurada</p>
       <button id="btn-configurar" class="btn-discreto">Configurar</button>
       <p class="muted pequeno">O script lê seu Google Calendar e guarda o estado do app numa planilha sua. A senha nunca vai pro GitHub nem pra nuvem.</p>
@@ -188,6 +188,8 @@
     <h2>Conexão com a agenda</h2>
     <label>URL do script<input id="f-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
     <label>Senha do script<input id="f-senha" type="password" autocomplete="off"></label>
+    <label>ID da planilha do Finanças (opcional)<input id="f-planilha-financas" type="password" placeholder="Cole o ID ou a URL da planilha" autocomplete="off"></label>
+    <p class="muted pequeno">Liga o status real do app Finanças aqui no SidOS. É o código na URL da planilha “Finanças — compras Apple Pay”, entre /d/ e /edit. Fica só neste aparelho.</p>
     <p id="conexao-status" class="muted"></p>
     <div class="modal-acoes">
       <button class="btn-discreto" data-fechar>Fechar</button>

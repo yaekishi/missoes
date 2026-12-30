@@ -21,7 +21,7 @@ function vidaPadrao() {
 function padrao() {
   return { versao: 1, missoes: [], eventos: [], concluidas: {}, xp: 0, dinheiro: 0,
            geo: {}, financeiro: null, vida: vidaPadrao(),
-           config: { url: '', senha: '' }, atualizadoEm: null };
+           config: { url: '', senha: '', planilhaFinancasId: '' }, atualizadoEm: null };
 }
 function garantirVida() {
   var v = vidaPadrao();
@@ -35,7 +35,8 @@ function carregar() {
     var bruto = localStorage.getItem(CHAVE) || localStorage.getItem(CHAVE + '-backup');
     estado = bruto ? Object.assign(padrao(), JSON.parse(bruto)) : padrao();
   } catch (e) { estado = padrao(); }
-  if (!estado.config) estado.config = { url: '', senha: '' };
+  if (!estado.config) estado.config = { url: '', senha: '', planilhaFinancasId: '' };
+  if (estado.config.planilhaFinancasId === undefined) estado.config.planilhaFinancasId = '';
   garantirVida();
 }
 function salvar(carimbar) {
@@ -91,7 +92,10 @@ function render() {
   $('hud-estrelas').textContent = e ? '★'.repeat(e) + '☆'.repeat(5 - e) : '';
   var x = xpNoNivel();
   $('hud-xp-barra').style.width = Math.min(100, x.total ? (x.atual / x.total) * 100 : 0) + '%';
-  $('config-resumo').textContent = estado.config.url ? 'URL configurada ••• · senha definida •••' : 'URL não configurada';
+  $('config-resumo').textContent = estado.config.url
+    ? 'URL configurada ••• · senha definida •••' +
+      (estado.config.planilhaFinancasId ? ' · Finanças conectado 💰' : ' · Finanças não conectado')
+    : 'URL não configurada';
 
   var lista = todasMissoes();
   var grupos = [
@@ -303,6 +307,64 @@ function chamarScript(corpo) {
     });
 }
 function status(txt) { $('hud-status').textContent = txt || ''; }
+/* Status real do app Finanças: o script lê a planilha dele (ID guardado
+   só neste aparelho) e calcula o ciclo. Sem ID, não busca nada. */
+var financeiroBuscando = false;
+function buscarFinanceiro() {
+  if (!estado.config.url || !estado.config.senha || !estado.config.planilhaFinancasId ||
+      financeiroBuscando) return Promise.resolve(false);
+  financeiroBuscando = true;
+  return chamarScript({ segredo: estado.config.senha, acao: 'financeiro',
+                        planilhaFinancasId: estado.config.planilhaFinancasId })
+    .then(function (resp) {
+      financeiroBuscando = false;
+      if (!resp.ok) throw new Error(resp.erro || 'erro ao ler o Finanças');
+      estado.financeiro = resp.financeiro;
+      salvar(false); renderHoje(); renderVida();
+      return true;
+    })
+    .catch(function (err) {
+      financeiroBuscando = false;
+      status('🔴 Finanças: ' + err.message);
+      return false;
+    });
+}
+function fmtFin(v) { /* número vira kr; texto antigo passa direto */
+  if (v == null) return '';
+  return typeof v === 'number' ? kr(v) : String(v);
+}
+function horaFin(f) {
+  var iso = f && (f.buscadoEm || f.atualizadoEm);
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' +
+    d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+function htmlFinanceiro(f) {
+  if (!f) return null;
+  var h = '';
+  if (f.faltaPagar != null) h += '<p>Falta pagar: <b>' + esc(fmtFin(f.faltaPagar)) + '</b></p>';
+  if (f.sobra != null) h += '<p>Sobra do ciclo: <b>' + esc(fmtFin(f.sobra)) + '</b></p>';
+  else if (f.salario === null) h += '<p class="muted pequeno">Salário do ciclo ainda não imputado no Finanças.</p>';
+  if (f.totalMes != null) h += '<p>Total do mês: <b>' + esc(fmtFin(f.totalMes)) + '</b></p>';
+  if (f.proximasContas && f.proximasContas.length) {
+    h += '<p class="muted pequeno">Próximas contas:</p>' + f.proximasContas.map(function (c) {
+      return '<p class="pequeno">• ' + esc(c.nome) + ' — <b>' + esc(fmtFin(c.valor)) + '</b>' +
+        (c.vencimento ? ' · vence ' + esc(c.vencimento.split('-').reverse().slice(0, 2).join('/')) : '') + '</p>';
+    }).join('');
+  } else if (f.faltaPagar === 0) h += '<p>✅ Tudo pago neste ciclo.</p>';
+  if (horaFin(f)) h += '<p class="muted pequeno">Status do Finanças · atualizado ' + esc(horaFin(f)) + '</p>';
+  return h;
+}
+function htmlSemFinanceiro() {
+  if (!estado.config.planilhaFinancasId)
+    return '<p class="muted">Conecte o app Finanças pra ver o status real aqui: ' +
+      'Config → Configurar → cole o ID da planilha “Finanças — compras Apple Pay” ' +
+      '(é o código na URL dela, entre /d/ e /edit).</p>';
+  return '<p class="muted">Buscando status do Finanças… se não aparecer, ' +
+    'confira o ID em Config e reimplante o script novo.</p>';
+}
 function sincronizar() {
   if (!estado.config.url || !estado.config.senha) { status('Configure a agenda em Config ⚙️'); return Promise.resolve(); }
   status('Sincronizando agenda…');
@@ -323,6 +385,7 @@ function sincronizar() {
       }
       status('🟢 Agenda sincronizada às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
       render(); desenharMarcadores();
+      return buscarFinanceiro();
     })
     .catch(function (err) { status('🔴 ' + err.message); });
 }
@@ -345,7 +408,7 @@ function irParaAba(nome) {
   document.querySelectorAll('#rodape button').forEach(function (b) {
     b.classList.toggle('ativo', b.getAttribute('data-aba') === nome);
   });
-  if (nome === 'hoje') { renderHoje(); buscarClima(); }
+  if (nome === 'hoje') { renderHoje(); buscarClima(); buscarFinanceiro(); }
   if (nome === 'agente') carregarConversa();
   if (nome === 'mapa') { iniciarMapa(); setTimeout(function () { if (mapa) { mapa.invalidateSize(); desenharMarcadores(); } }, 60); }
 }
@@ -446,11 +509,14 @@ document.addEventListener('DOMContentLoaded', function () {
   });
   $('btn-configurar').onclick = function () {
     $('f-url').value = estado.config.url; $('f-senha').value = estado.config.senha;
+    $('f-planilha-financas').value = estado.config.planilhaFinancasId || '';
     $('modal-conexao').hidden = false;
   };
   $('btn-salvar-conexao').onclick = function () {
     estado.config.url = $('f-url').value.trim();
     estado.config.senha = $('f-senha').value;
+    var idFin = $('f-planilha-financas').value.trim().match(/[-\w]{25,}/);
+    estado.config.planilhaFinancasId = idFin ? idFin[0] : '';
     salvar(false); render();
     $('conexao-status').textContent = 'Sincronizando…';
     sincronizar().then(function () { $('modal-conexao').hidden = true; });
@@ -539,14 +605,8 @@ function renderHoje() {
   $('hoje-proxima').innerHTML = prox
     ? '<div class="grupo-titulo">Próxima missão</div>' + cardMissao(prox) : '';
   var f = estado.financeiro;
-  $('hoje-financeiro').innerHTML = f
-    ? '<div class="card"><h2>💰 Finanças do ciclo</h2>' +
-      (f.faltaPagar != null ? '<p>Falta pagar: <b>' + esc(f.faltaPagar) + '</b></p>' : '') +
-      (f.sobra != null ? '<p>Sobra do ciclo: <b>' + esc(f.sobra) + '</b></p>' : '') +
-      (f.totalMes != null ? '<p>Total do mês: <b>' + esc(f.totalMes) + '</b></p>' : '') +
-      (f.atualizadoEm ? '<p class="muted pequeno">Atualizado em ' + esc(f.atualizadoEm) + '</p>' : '') + '</div>'
-    : '<div class="card"><h2>💰 Finanças</h2><p class="muted">Sem resumo financeiro sincronizado ainda. ' +
-      'Peça na aba Agente: “O que falta pagar?” que eu atualizo aqui.</p></div>';
+  $('hoje-financeiro').innerHTML = '<div class="card"><h2>💰 Finanças do ciclo</h2>' +
+    (f ? htmlFinanceiro(f) : htmlSemFinanceiro()) + '</div>';
   $('lista-hoje').innerHTML = doDia.length ? doDia.map(cardMissao).join('')
     : '<div class="vazio">☀️ Dia livre por aqui.<br>Crie uma missão ou sincronize a agenda.</div>';
   ligarCards();
@@ -972,19 +1032,15 @@ function renderVida() {
   $('vida-financas').innerHTML = '<div class="card vida-card"><h2>💰 Finanças</h2>' +
     '<p class="muted pequeno">Ciclo do salário · próximo salário ' + fmtData(sal) +
     ' (' + textoDias(diasAte(sal)) + ')</p>' +
-    (f
-      ? (f.faltaPagar != null ? '<p>Falta pagar: <b>' + esc(f.faltaPagar) + '</b></p>' : '') +
-        (f.sobra != null ? '<p>Sobra do ciclo: <b>' + esc(f.sobra) + '</b></p>' : '') +
-        (f.totalMes != null ? '<p>Total do mês: <b>' + esc(f.totalMes) + '</b></p>' : '') +
-        (f.atualizadoEm ? '<p class="muted pequeno">Atualizado em ' + esc(f.atualizadoEm) + '</p>' : '')
-      : '<p class="muted">Sem resumo sincronizado ainda — peça “O que falta pagar?” na aba Agente.</p>') +
+    (f ? htmlFinanceiro(f) : htmlSemFinanceiro()) +
     '<a class="btn-link-app" href="https://yaekishi.github.io/financas-/" target="_blank" rel="noopener">Abrir app Finanças ›</a>' +
     acoesCard('O que falta pagar neste ciclo?', 'Conferir contas do ciclo') + '</div>';
 
   $('vida-fernanda').innerHTML = '<div class="card vida-card"><h2>💗 Fernanda</h2>' +
     (f && f.transferenciaFernanda != null
-      ? '<p>Transferência deste ciclo: <b>' + esc(f.transferenciaFernanda) + '</b></p>'
-      : '<p class="muted">Transferência do ciclo aparece aqui quando o resumo financeiro sincronizar.</p>') +
+      ? '<p>Transferência deste ciclo: <b>' + esc(fmtFin(f.transferenciaFernanda)) + '</b>' +
+        (f.transferenciaConfirmada ? ' · confirmada ✓' : ' · ainda não confirmada') + '</p>'
+      : '<p class="muted">Transferência do ciclo aparece aqui com o Finanças conectado (Config).</p>') +
     '<p class="muted pequeno">Plano celular dela: 220 kr/mês nas fixas. Compras do Wallet dela no SAS contam no Finanças.</p>' +
     acoesCard('Quanto vou transferir pra Fernanda neste ciclo?', 'Transferir pra Fernanda') + '</div>';
 
