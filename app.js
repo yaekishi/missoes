@@ -1,15 +1,34 @@
 'use strict';
-/* Missões — PWA estilo GTA. Dados no aparelho + nuvem (planilha do Apps Script).
-   Repo público só com código: URL e senha ficam só no aparelho. */
+/* SidOS — app pessoal do Sidney (antes Missões). Dados no aparelho + nuvem
+   (planilha do Apps Script). Repo público só com código: URL e senha só no aparelho.
+   A chave de dados continua 'missoes-v1' pra não perder nada na troca de nome. */
 var CHAVE = 'missoes-v1';
 var estado = null;
 var editandoId = null;
 var mapa = null, camadaMarcadores = null;
 var marcadorJogador = null, posicaoJogador = null, anguloJogador = 0;
 
+function vidaPadrao() {
+  return {
+    metas: [
+      { id: 'emergencia', nome: 'Emergência', icone: '🛟', guardado: 0, meta: 0, aporte: 0 },
+      { id: 'pc-gamer', nome: 'PC gamer', icone: '🎮', guardado: 0, meta: 0, aporte: 0 }
+    ],
+    trabalho: { turno: '', nota: '' },
+    projeto: { status: 'Aguardando pagamento (conferir 10/01)', nota: '' }
+  };
+}
 function padrao() {
   return { versao: 1, missoes: [], eventos: [], concluidas: {}, xp: 0, dinheiro: 0,
-           geo: {}, financeiro: null, config: { url: '', senha: '' }, atualizadoEm: null };
+           geo: {}, financeiro: null, vida: vidaPadrao(),
+           config: { url: '', senha: '' }, atualizadoEm: null };
+}
+function garantirVida() {
+  var v = vidaPadrao();
+  if (!estado.vida || typeof estado.vida !== 'object') estado.vida = v;
+  if (!Array.isArray(estado.vida.metas) || !estado.vida.metas.length) estado.vida.metas = v.metas;
+  if (!estado.vida.trabalho) estado.vida.trabalho = v.trabalho;
+  if (!estado.vida.projeto) estado.vida.projeto = v.projeto;
 }
 function carregar() {
   try {
@@ -17,6 +36,7 @@ function carregar() {
     estado = bruto ? Object.assign(padrao(), JSON.parse(bruto)) : padrao();
   } catch (e) { estado = padrao(); }
   if (!estado.config) estado.config = { url: '', senha: '' };
+  garantirVida();
 }
 function salvar(carimbar) {
   if (carimbar !== false) estado.atualizadoEm = new Date().toISOString();
@@ -50,7 +70,7 @@ function todasMissoes() {
              dinheiro: 150, xp: 75, dificuldade: 'normal', origem: 'agenda',
              feita: !!estado.concluidas[id] };
   });
-  return manuais.concat(agenda).sort(function (a, b) {
+  return manuais.concat(agenda).concat(missoesSistema()).sort(function (a, b) {
     return (a.dia + a.hora).localeCompare(b.dia + b.hora);
   });
 }
@@ -93,10 +113,12 @@ function render() {
     '<div class="vazio">🎯 Nenhuma missão por aqui.<br>Crie uma missão ou sincronize sua agenda na Config.</div>';
   ligarCards();
   renderHoje();
+  renderVida();
 }
 function cardMissao(m) {
   var data = m.dia.split('-').reverse().slice(0, 2).join('/');
-  var selos = '<span class="selo">' + (m.origem === 'agenda' ? '📅 Agenda' : '🎯 Missão') + '</span>' +
+  var selos = '<span class="selo">' + (m.origem === 'agenda' ? '📅 Agenda' :
+    m.origem === 'sistema' ? '⚙️ SidOS' : '🎯 Missão') + '</span>' +
     '<span class="selo">' + esc(m.dificuldade) + '</span>' +
     (atrasada(m) ? '<span class="selo atrasada">ATRASADA ⭐</span>' : '');
   return '<article class="missao ' + m.origem + (atrasada(m) ? ' atrasada' : '') + (m.feita ? ' feita' : '') + '" data-id="' + esc(m.id) + '">' +
@@ -130,6 +152,8 @@ function ligarCards() {
 }
 function concluir(m) {
   estado.concluidas[m.id] = true;
+  if (!estado.concluidasEm) estado.concluidasEm = {};
+  estado.concluidasEm[m.id] = new Date().toISOString();
   estado.dinheiro += m.dinheiro; estado.xp += m.xp;
   salvar(); render();
   $('concluida-nome').textContent = m.titulo;
@@ -138,6 +162,7 @@ function concluir(m) {
 }
 function desfazer(m) {
   delete estado.concluidas[m.id];
+  if (estado.concluidasEm) delete estado.concluidasEm[m.id];
   estado.dinheiro = Math.max(0, estado.dinheiro - m.dinheiro);
   estado.xp = Math.max(0, estado.xp - m.xp);
   salvar(); render();
@@ -293,7 +318,7 @@ function sincronizar() {
           (!estado.atualizadoEm || resp.atualizadoEm > estado.atualizadoEm)) {
         var config = estado.config;
         estado = Object.assign(padrao(), resp.estado);
-        estado.config = config;
+        estado.config = config; garantirVida();
         salvar(false);
       }
       status('🟢 Agenda sincronizada às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
@@ -325,7 +350,43 @@ function irParaAba(nome) {
   if (nome === 'mapa') { iniciarMapa(); setTimeout(function () { if (mapa) { mapa.invalidateSize(); desenharMarcadores(); } }, 60); }
 }
 function relogio() {
-  $('hud-relogio').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  var hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  $('hud-relogio').textContent = hora;
+  if ($('hoje-relogio-grande')) $('hoje-relogio-grande').textContent = hora;
+  atualizarAgora();
+}
+function streakDias() {
+  var dias = {};
+  Object.keys(estado.concluidasEm || {}).forEach(function (id) {
+    dias[String(estado.concluidasEm[id]).slice(0, 10)] = true;
+  });
+  var streak = 0, cursor = new Date();
+  if (!dias[hojeISO(0)]) cursor.setDate(cursor.getDate() - 1);
+  while (true) {
+    var iso = cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0') +
+      '-' + String(cursor.getDate()).padStart(2, '0');
+    if (!dias[iso]) break;
+    streak++; cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+function atualizarAgora() {
+  var caixa = $('hoje-agora');
+  if (!caixa || !estado) return;
+  var prox = proximaMissao();
+  if (!prox) { caixa.innerHTML = ''; return; }
+  var alvo = new Date(prox.dia + 'T' + (prox.hora || '23:59') + ':00');
+  var diff = alvo - new Date();
+  var quando;
+  if (diff < 0) quando = 'atrasada ⭐ — bora resolver';
+  else if (diff < 3600000) quando = 'em ' + Math.max(1, Math.round(diff / 60000)) + ' min';
+  else if (diff < 86400000) quando = 'em ' + Math.floor(diff / 3600000) + 'h' +
+    String(Math.round((diff % 3600000) / 60000)).padStart(2, '0');
+  else quando = 'em ' + Math.ceil(diff / 86400000) + ' dia(s)';
+  caixa.innerHTML = '<div class="card agora-card"><div class="agora-rotulo">⏱️ AGORA · próximo compromisso</div>' +
+    '<div class="agora-titulo">' + esc(prox.titulo) + '</div>' +
+    '<div class="agora-quando">' + quando + (prox.hora ? ' · ' + esc(prox.hora) : '') +
+    (prox.local ? ' · 📍 ' + esc(prox.local) : '') + '</div></div>';
 }
 document.addEventListener('DOMContentLoaded', function () {
   carregar(); render(); relogio(); setInterval(relogio, 30000);
@@ -333,6 +394,30 @@ document.addEventListener('DOMContentLoaded', function () {
     b.onclick = function () { irParaAba(b.getAttribute('data-aba')); };
   });
   $('btn-nova').onclick = function () { abrirEditor(null); };
+  document.querySelectorAll('[data-ir]').forEach(function (b) {
+    b.onclick = function () { irParaAba(b.getAttribute('data-ir')); };
+  });
+  $('atalho-nova').onclick = function () { abrirEditor(null); };
+  $('btn-salvar-trabalho').onclick = function () {
+    garantirVida();
+    estado.vida.trabalho.turno = $('vida-turno').value.trim();
+    estado.vida.trabalho.nota = $('vida-trabalho-nota').value.trim();
+    salvar(); status('🏭 Trabalho salvo');
+  };
+  $('btn-salvar-projeto').onclick = function () {
+    garantirVida();
+    estado.vida.projeto.status = $('vida-leonardo-status').value.trim();
+    estado.vida.projeto.nota = $('vida-leonardo-nota').value.trim();
+    salvar(); status('🔧 Projeto salvo');
+  };
+  $('btn-nova-meta').onclick = function () {
+    var nome = prompt('Nome da nova meta:');
+    if (!nome || !nome.trim()) return;
+    garantirVida();
+    estado.vida.metas.push({ id: 'meta-' + Date.now().toString(36), nome: nome.trim(),
+      icone: '🎯', guardado: 0, meta: 0, aporte: 0 });
+    salvar(); renderVida();
+  };
   $('btn-salvar-missao').onclick = salvarMissao;
   $('btn-apagar-missao').onclick = function () {
     if (!editandoId || !confirm('Apagar esta missão?')) return;
@@ -382,14 +467,14 @@ document.addEventListener('DOMContentLoaded', function () {
     var copia = JSON.parse(JSON.stringify(estado)); delete copia.config;
     var blob = new Blob([JSON.stringify(copia, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'missoes-backup.json'; a.click();
+    a.href = URL.createObjectURL(blob); a.download = 'sidos-backup.json'; a.click();
   };
   $('input-importar').onchange = function (ev) {
     var arquivo = ev.target.files[0]; if (!arquivo) return;
     arquivo.text().then(function (texto) {
       var config = estado.config;
       estado = Object.assign(padrao(), JSON.parse(texto));
-      estado.config = config;
+      estado.config = config; garantirVida();
       salvar(); render(); alert('Dados importados ✓');
     }).catch(function () { alert('Arquivo inválido.'); });
   };
@@ -427,6 +512,7 @@ function renderHoje() {
   $('hoje-data').textContent = new Date().toLocaleDateString('pt-BR',
     { weekday: 'long', day: 'numeric', month: 'long' });
   $('hoje-saudacao').textContent = saudacao();
+  if ($('hoje-contexto')) $('hoje-contexto').textContent = contextoSidney();
   var partes = [];
   partes.push(doDia.length ? doDia.length + (doDia.length === 1 ? ' missão hoje' : ' missões hoje') +
     ' (' + pendentes.length + ' pendente' + (pendentes.length === 1 ? '' : 's') + ')' : 'Nenhuma missão pra hoje');
@@ -435,6 +521,21 @@ function renderHoje() {
   if (prox) partes.push('próxima: ' + prox.titulo + (prox.hora ? ' às ' + prox.hora : '') +
     (prox.dia !== hoje ? ' (' + prox.dia.split('-').reverse().slice(0, 2).join('/') + ')' : ''));
   $('hoje-resumo').textContent = partes.join(' · ') + '.';
+  var pct = doDia.length ? Math.round((doDia.length - pendentes.length) / doDia.length * 100) : 0;
+  if ($('anel-pct')) {
+    $('anel-pct').textContent = pct + '%';
+    var circ = 2 * Math.PI * 36;
+    $('anel-progresso').style.strokeDasharray = circ;
+    $('anel-progresso').style.strokeDashoffset = circ * (1 - pct / 100);
+  }
+  if ($('chip-streak')) {
+    var st = streakDias();
+    $('chip-streak').textContent = '🔥 ' + st + (st === 1 ? ' dia' : ' dias') + ' de streak';
+    $('chip-nivel').textContent = '⭐ Nv ' + nivel() + ' · ' + estado.xp + ' XP';
+    $('chip-dinheiro').textContent = '💵 $' + estado.dinheiro.toLocaleString('pt-BR');
+  }
+  atualizarAgora();
+  renderAtencoes();
   $('hoje-proxima').innerHTML = prox
     ? '<div class="grupo-titulo">Próxima missão</div>' + cardMissao(prox) : '';
   var f = estado.financeiro;
@@ -799,4 +900,234 @@ function encerrarNavegacao() {
   nav.watchId = null;
   if (window.speechSynthesis) speechSynthesis.cancel();
   $('tela-nav').hidden = true;
+}
+
+
+/* ---------- SidOS: vida do Sidney ---------- */
+function fmtData(d) {
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+}
+function diasAte(d) {
+  var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  var alvo = new Date(d); alvo.setHours(0, 0, 0, 0);
+  return Math.round((alvo - hoje) / 86400000);
+}
+function textoDias(n) {
+  return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : 'em ' + n + ' dias';
+}
+/* Salário: dia 22; sábado -> 21, domingo -> 23. */
+function diaSalario(ano, mes) {
+  var d = new Date(ano, mes, 22);
+  if (d.getDay() === 6) d.setDate(21);
+  else if (d.getDay() === 0) d.setDate(23);
+  return d;
+}
+function proximoSalario() {
+  var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  var d = diaSalario(hoje.getFullYear(), hoje.getMonth());
+  if (d < hoje) d = diaSalario(hoje.getFullYear(), hoje.getMonth() + 1);
+  return d;
+}
+function proximoDia1() {
+  var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  var d = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  if (d < hoje) d = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
+  return d;
+}
+/* Seguro da Ravena: trimestral, meses dez/mar/jun/set. */
+function proximoSeguroRavena() {
+  var meses = [11, 2, 5, 8]; /* dez, mar, jun, set (0-based) */
+  var hoje = new Date();
+  for (var ano = hoje.getFullYear(); ano <= hoje.getFullYear() + 1; ano++) {
+    var ordenados = meses.slice().sort(function (a, b) { return a - b; });
+    for (var i = 0; i < ordenados.length; i++) {
+      var fimDoMes = new Date(ano, ordenados[i] + 1, 0);
+      if (fimDoMes >= hoje) return { ano: ano, mes: ordenados[i],
+        nesteMes: hoje.getFullYear() === ano && hoje.getMonth() === ordenados[i] };
+    }
+  }
+  return null;
+}
+function contextoSidney() {
+  var partes = [];
+  var fimFerias = new Date(2027, 0, 20);
+  var diasFerias = diasAte(fimFerias);
+  if (diasFerias >= 0) partes.push('🏖️ Férias no Brasil até 20/01 (' + textoDias(diasFerias) + ')');
+  else partes.push('🇸🇪 Suécia · Södertälje');
+  var sal = proximoSalario();
+  partes.push('💰 Salário ' + fmtData(sal) + ' (' + textoDias(diasAte(sal)) + ')');
+  return partes.join(' · ');
+}
+function kr(v) {
+  return Number(v || 0).toLocaleString('sv-SE', { maximumFractionDigits: 0 }) + ' kr';
+}
+function renderVida() {
+  if (!$('vida-financas')) return;
+  var ativo = document.activeElement;
+  if (ativo && ativo.closest && ativo.closest('#aba-vida') &&
+      /INPUT|TEXTAREA|SELECT/.test(ativo.tagName)) return; /* não apagar o que ele digita */
+  garantirVida();
+  var f = estado.financeiro;
+  var sal = proximoSalario();
+  $('vida-financas').innerHTML = '<div class="card vida-card"><h2>💰 Finanças</h2>' +
+    '<p class="muted pequeno">Ciclo do salário · próximo salário ' + fmtData(sal) +
+    ' (' + textoDias(diasAte(sal)) + ')</p>' +
+    (f
+      ? (f.faltaPagar != null ? '<p>Falta pagar: <b>' + esc(f.faltaPagar) + '</b></p>' : '') +
+        (f.sobra != null ? '<p>Sobra do ciclo: <b>' + esc(f.sobra) + '</b></p>' : '') +
+        (f.totalMes != null ? '<p>Total do mês: <b>' + esc(f.totalMes) + '</b></p>' : '') +
+        (f.atualizadoEm ? '<p class="muted pequeno">Atualizado em ' + esc(f.atualizadoEm) + '</p>' : '')
+      : '<p class="muted">Sem resumo sincronizado ainda — peça “O que falta pagar?” na aba Agente.</p>') +
+    '<a class="btn-link-app" href="https://yaekishi.github.io/financas-/" target="_blank" rel="noopener">Abrir app Finanças ›</a>' +
+    acoesCard('O que falta pagar neste ciclo?', 'Conferir contas do ciclo') + '</div>';
+
+  $('vida-fernanda').innerHTML = '<div class="card vida-card"><h2>💗 Fernanda</h2>' +
+    (f && f.transferenciaFernanda != null
+      ? '<p>Transferência deste ciclo: <b>' + esc(f.transferenciaFernanda) + '</b></p>'
+      : '<p class="muted">Transferência do ciclo aparece aqui quando o resumo financeiro sincronizar.</p>') +
+    '<p class="muted pequeno">Plano celular dela: 220 kr/mês nas fixas. Compras do Wallet dela no SAS contam no Finanças.</p>' +
+    acoesCard('Quanto vou transferir pra Fernanda neste ciclo?', 'Transferir pra Fernanda') + '</div>';
+
+  var seg = proximoSeguroRavena();
+  var nomeMes = seg ? new Date(seg.ano, seg.mes, 1).toLocaleDateString('pt-BR', { month: 'long' }) : '';
+  $('vida-ravena').innerHTML = '<div class="card vida-card"><h2>🐶 Ravena</h2>' +
+    '<p>Seguro trimestral (dez · mar · jun · set)</p>' +
+    (seg ? '<p>Próxima cobrança: <b>' + esc(nomeMes) + '/' + seg.ano + '</b>' +
+      (seg.nesteMes ? ' — é neste mês ⚠️' : '') + '</p>' : '') +
+    '<p class="muted pequeno">Pet sitter: André. Selos da bitiba vencem 22/01/2027 (120 SEK).</p>' +
+    acoesCard('Como está o seguro da Ravena?', 'Cuidar da Ravena') + '</div>';
+
+  var leasing = proximoDia1();
+  $('vida-carro').innerHTML = '<div class="card vida-card"><h2>🚗 Carro — Škoda Kamiq</h2>' +
+    '<p>Leasing Volkswagen Finans · DinBil Södertälje</p>' +
+    '<p>Próximo vencimento: <b>' + fmtData(leasing) + '</b> (' + textoDias(diasAte(leasing)) + ')</p>' +
+    '<p class="muted pequeno">4.079 kr/mês nas fixas do Finanças, pago a partir do salário.</p>' +
+    acoesCard('O leasing do Kamiq está selecionado pra pagamento?', 'Pagar leasing do Kamiq') + '</div>';
+
+  if ($('vida-turno')) {
+    $('vida-turno').value = estado.vida.trabalho.turno || '';
+    $('vida-trabalho-nota').value = estado.vida.trabalho.nota || '';
+    $('vida-leonardo-status').value = estado.vida.projeto.status || '';
+    $('vida-leonardo-nota').value = estado.vida.projeto.nota || '';
+  }
+
+  $('vida-metas').innerHTML = estado.vida.metas.map(function (m) {
+    var pct = m.meta > 0 ? Math.min(100, Math.round((m.guardado / m.meta) * 100)) : 0;
+    var falta = Math.max(0, (m.meta || 0) - (m.guardado || 0));
+    var meses = (m.aporte > 0 && falta > 0) ? Math.ceil(falta / m.aporte) : null;
+    return '<div class="card vida-card meta" data-meta="' + esc(m.id) + '">' +
+      '<div class="meta-topo"><h2>' + esc(m.icone || '🎯') + ' ' + esc(m.nome) + '</h2>' +
+      '<button class="meta-remover" title="Remover meta">✕</button></div>' +
+      '<div class="meta-barra"><div style="width:' + pct + '%"></div></div>' +
+      '<p class="muted pequeno">' + kr(m.guardado) + ' de ' + (m.meta > 0 ? kr(m.meta) : 'meta a definir') +
+      (m.meta > 0 ? ' · ' + pct + '% · faltam ' + kr(falta) : '') +
+      (meses ? ' · ~' + meses + ' meses no ritmo atual' : '') + '</p>' +
+      '<div class="grade3">' +
+      '<label class="vida-label">Guardado (kr)<input type="number" inputmode="numeric" min="0" data-campo="guardado" value="' + (m.guardado || 0) + '"></label>' +
+      '<label class="vida-label">Meta (kr)<input type="number" inputmode="numeric" min="0" data-campo="meta" value="' + (m.meta || 0) + '"></label>' +
+      '<label class="vida-label">Aporte/mês<input type="number" inputmode="numeric" min="0" data-campo="aporte" value="' + (m.aporte || 0) + '"></label>' +
+      '</div></div>';
+  }).join('');
+  document.querySelectorAll('#vida-metas .meta').forEach(function (card) {
+    var id = card.getAttribute('data-meta');
+    var meta = estado.vida.metas.filter(function (m) { return m.id === id; })[0];
+    if (!meta) return;
+    card.querySelectorAll('input[data-campo]').forEach(function (input) {
+      input.onchange = function () {
+        meta[input.getAttribute('data-campo')] = Math.max(0, Number(input.value) || 0);
+        salvar(); renderVida();
+      };
+    });
+    var remover = card.querySelector('.meta-remover');
+    if (remover) remover.onclick = function () {
+      if (!confirm('Remover a meta "' + meta.nome + '"?')) return;
+      estado.vida.metas = estado.vida.metas.filter(function (m) { return m.id !== id; });
+      salvar(); renderVida();
+    };
+  });
+  ligarAcoesVida();
+}
+
+
+/* ---------- SidOS: módulos integrados + automações ----------
+   Conceito: sistema operacional pessoal. Cada módulo da vida (Finanças,
+   Fernanda, Ravena, Carro, Trabalho, Metas, Projetos) alimenta os outros:
+   vencimentos viram missões automáticas, o Hoje agrega atenções de todos
+   os módulos e qualquer card pode pedir algo ao Agente ou virar missão. */
+function isoDe(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+/* Missões geradas pelo sistema a partir dos módulos (sem duplicar agenda):
+   leasing dia 1, salário, seguro da Ravena no mês de cobrança, bitiba. */
+function missoesSistema() {
+  var lista = [];
+  var leasing = proximoDia1();
+  lista.push({ id: 'sys-leasing-' + isoDe(leasing), titulo: 'Pagar leasing do Kamiq (4.079 kr)',
+    dia: isoDe(leasing), hora: '', local: '', dinheiro: 200, xp: 100,
+    dificuldade: 'normal', origem: 'sistema', feita: !!estado.concluidas['sys-leasing-' + isoDe(leasing)] });
+  var sal = proximoSalario();
+  lista.push({ id: 'sys-salario-' + isoDe(sal), titulo: 'Salário cai — conferir ciclo no Finanças',
+    dia: isoDe(sal), hora: '', local: '', dinheiro: 100, xp: 50,
+    dificuldade: 'facil', origem: 'sistema', feita: !!estado.concluidas['sys-salario-' + isoDe(sal)] });
+  var seg = proximoSeguroRavena();
+  if (seg && seg.nesteMes) {
+    var idSeg = 'sys-ravena-' + seg.ano + '-' + (seg.mes + 1);
+    lista.push({ id: idSeg, titulo: 'Seguro trimestral da Ravena vence neste mês',
+      dia: isoDe(new Date(seg.ano, seg.mes, 15)), hora: '', local: '', dinheiro: 150, xp: 75,
+      dificuldade: 'normal', origem: 'sistema', feita: !!estado.concluidas[idSeg] });
+  }
+  var bitiba = new Date(2027, 0, 22);
+  if (diasAte(bitiba) >= 0 && diasAte(bitiba) <= 45) {
+    lista.push({ id: 'sys-bitiba-2027-01', titulo: 'Selos bitiba vencem — pedido da Ravena (120 SEK)',
+      dia: '2027-01-18', hora: '', local: '', dinheiro: 100, xp: 50,
+      dificuldade: 'facil', origem: 'sistema', feita: !!estado.concluidas['sys-bitiba-2027-01'] });
+  }
+  return lista;
+}
+/* Atenções: o Hoje enxerga todos os módulos e avisa o que merece olho. */
+function renderAtencoes() {
+  var caixa = $('hoje-atencoes');
+  if (!caixa) return;
+  var avisos = [];
+  var leasing = proximoDia1();
+  if (diasAte(leasing) <= 7) avisos.push('🚗 Leasing do Kamiq vence ' + textoDias(diasAte(leasing)));
+  var sal = proximoSalario();
+  if (diasAte(sal) <= 3) avisos.push('💰 Salário cai ' + textoDias(diasAte(sal)));
+  var seg = proximoSeguroRavena();
+  if (seg && seg.nesteMes) avisos.push('🐶 Seguro da Ravena vence neste mês');
+  var atrasadas = todasMissoes().filter(atrasada);
+  if (atrasadas.length) avisos.push('⭐ ' + atrasadas.length + ' missão(ões) atrasada(s)');
+  garantirVida();
+  estado.vida.metas.forEach(function (m) {
+    if (m.meta > 0 && m.guardado >= m.meta) avisos.push('🎉 Meta "' + m.nome + '" batida!');
+  });
+  caixa.innerHTML = avisos.length
+    ? '<div class="card atencoes-card"><div class="agora-rotulo">👀 MERECE SUA ATENÇÃO</div>' +
+      avisos.map(function (a) { return '<p>' + esc(a) + '</p>'; }).join('') + '</div>'
+    : '';
+}
+/* Ações rápidas dos cards: pedir ao Agente ou transformar em missão. */
+function pedirAoAgente(texto) {
+  irParaAba('agente');
+  $('agente-input').value = texto;
+  $('agente-input').focus();
+}
+function missaoRapida(titulo, diaISO) {
+  abrirEditor(null);
+  $('f-titulo').value = titulo;
+  if (diaISO) $('f-dia').value = diaISO;
+}
+function acoesCard(comando, tituloMissao) {
+  return '<div class="vida-acoes">' +
+    '<button class="btn-discreto" data-pedir="' + esc(comando) + '">🤖 Pedir ao Muse</button>' +
+    '<button class="btn-discreto" data-missao="' + esc(tituloMissao) + '">🎯 Virar missão</button></div>';
+}
+function ligarAcoesVida() {
+  document.querySelectorAll('#aba-vida [data-pedir]').forEach(function (b) {
+    b.onclick = function () { pedirAoAgente(b.getAttribute('data-pedir')); };
+  });
+  document.querySelectorAll('#aba-vida [data-missao]').forEach(function (b) {
+    b.onclick = function () { missaoRapida(b.getAttribute('data-missao')); };
+  });
 }

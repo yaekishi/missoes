@@ -112,3 +112,53 @@ label.arquivo{display:inline-flex;align-items:center}
 .agente-enviar{display:flex;gap:8px;margin-top:10px}
 .agente-enviar input{flex:1;background:#0e131b;border:1px solid var(--borda);border-radius:12px;color:var(--texto);padding:13px;font-size:16px;min-height:52px}
 .agente-enviar button{flex:0 0 92px}
+
+/* ---------- SidOS: vida + atalhos ---------- */
+.hud-os{background:linear-gradient(90deg,var(--roxo),#00d4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hoje-contexto{margin:8px 0 0;font-size:13px;font-weight:700;color:#c9b8ff;line-height:1.5}
+.atalhos{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0 4px}
+.atalhos button,.atalhos a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 2px;min-height:64px;font-size:21px;text-decoration:none;color:var(--texto);background:var(--card);border:1px solid var(--borda);border-radius:14px}
+.atalhos span{font-size:10px;font-weight:800;color:var(--muted);text-align:center}
+.vida-hero{background:linear-gradient(150deg,#2a1430,#12202e);border-color:#5e2d4e}
+.vida-hero h2{font-size:20px}
+.vida-card h2{font-size:17px}
+.vida-card p{margin:6px 0;line-height:1.5}
+.btn-link-app{display:inline-block;margin-top:10px;padding:12px 16px;border-radius:12px;background:linear-gradient(135deg,#5b2ee5,#00a8cc);color:#fff;font-weight:900;text-decoration:none}
+.vida-label{display:block;margin:12px 0;font-size:13px;color:var(--muted);font-weight:700}
+.vida-label input,.vida-label textarea{display:block;width:100%;margin-top:6px;background:#0e131b;border:1px solid var(--borda);border-radius:10px;color:var(--texto);padding:13px;font-size:16px;min-height:48px;font-family:inherit}
+.meta-topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.meta-remover{min-height:36px;padding:4px 10px;color:var(--muted)}
+.meta-barra{height:10px;background:#232b38;border-radius:5px;overflow:hidden;margin:8px 0}
+.meta-barra div{height:100%;background:linear-gradient(90deg,var(--roxo),#00d4ff);transition:width .4s}
+button.grande{width:100%}
+
+/* ---------- SidOS HUD premium ---------- */
+.hoje-hero{position:relative;overflow:hidden;background:linear-gradient(150deg,#241243,#0f2a33 60%,#12202e);border-color:#4a3577;box-shadow:0 10px 34px rgba(91,46,229,.25)}
+.hoje-hero::after{content:"";position:absolute;inset:-40% -20% auto auto;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(255,77,166,.28),transparent 65%);pointer-events:none}
+.hoje-hero-topo{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;position:relative;z-index:1}
+.hoje-hero-texto{min-width:0}
+#hoje-relogio-grande{font-size:44px;font-weight:900;font-style:italic;letter-spacing:1px;line-height:1.05;font-variant-numeric:tabular-nums;text-shadow:2px 2px 0 #000}
+.anel-dia{position:relative;flex:0 0 92px;width:92px;height:92px}
+.anel-dia svg{width:92px;height:92px;transform:rotate(-90deg)}
+.anel-fundo{fill:none;stroke:#232b38;stroke-width:8}
+.anel-progresso{fill:none;stroke:url(#grad-anel);stroke:#a259ff;stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .6s ease}
+.anel-centro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.anel-centro b{font-size:19px}
+.anel-centro span{font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.hoje-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;position:relative;z-index:1}
+.chip{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:800}
+.agora-card{background:linear-gradient(140deg,#1d2b16,#14202e);border-color:#3f5a2d}
+.agora-rotulo{font-size:11px;font-weight:900;letter-spacing:1.5px;color:var(--verde)}
+.agora-titulo{font-size:20px;font-weight:900;margin:6px 0 2px}
+.agora-quando{color:var(--muted);font-weight:700}
+#rodape button svg{width:23px;height:23px}
+.aba.ativa{animation:entra .28s ease-out}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.missao,.card,.atalhos button,.atalhos a{transition:transform .15s ease,border-color .15s ease}
+.missao:active,.atalhos button:active,.atalhos a:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){.aba.ativa{animation:none}.missao,.card{transition:none}}
+.atencoes-card{background:linear-gradient(140deg,#2b2116,#1c1626);border-color:#6b5220}
+.atencoes-card p{margin:6px 0;font-weight:700}
+.vida-acoes{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.vida-acoes button{flex:1;min-height:44px;padding:8px;font-weight:800}
+.missao.sistema{border-left-color:#ff4da6}
